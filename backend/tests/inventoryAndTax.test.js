@@ -1,0 +1,118 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { calculateOrderTotals } from '../src/services/taxService.js';
+import { isWithinReturnWindow } from '../src/controllers/returnController.js';
+import { Product } from '../src/models/mongo/Product.js';
+import { StockHistory } from '../src/models/mongo/StockHistory.js';
+import { deductOrderStock, InsufficientStockError } from '../src/services/inventoryService.js';
+
+describe('Commerce: GST Calculation, 7-Day Return Window & Atomic Stock Deduction', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('calculates category GST rates, shipping threshold, and grand total accurately', () => {
+    const items = [
+      {
+        product: {
+          _id: '507f1f77bcf86cd799439011',
+          sku: 'PB-BRK-001',
+          name: 'Front Brake Pad',
+          oemNumber: '04465',
+          category: 'Braking System',
+          brand: 'Brembo',
+          price: 1000,
+          taxRate: null
+        },
+        quantity: 2
+      },
+      {
+        product: {
+          _id: '507f1f77bcf86cd799439012',
+          sku: 'PB-FLT-002',
+          name: 'Oil Filter',
+          oemNumber: '16510',
+          category: 'Filters & Fluids',
+          brand: 'Bosch',
+          price: 400,
+          taxRate: null
+        },
+        quantity: 1
+      }
+    ];
+
+    const totals = calculateOrderTotals(items);
+    // Braking System = 28% on 2000 => 560; Filters & Fluids = 18% on 400 => 72
+    expect(totals.subtotal).toBe(2400);
+    expect(totals.taxTotal).toBe(632);
+    expect(totals.shippingFee).toBe(99); // < 2500 free shipping threshold
+    expect(totals.grandTotal).toBe(3131);
+
+    // Increase quantity to exceed 2500 free shipping threshold
+    items[1].quantity = 2;
+    const freeTotals = calculateOrderTotals(items);
+    expect(freeTotals.subtotal).toBe(2800);
+    expect(freeTotals.shippingFee).toBe(0);
+  });
+
+  it('enforces the 7-day post-completion return window', () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+
+    expect(isWithinReturnWindow(twoDaysAgo, 7)).toBe(true);
+    expect(isWithinReturnWindow(eightDaysAgo, 7)).toBe(false);
+    expect(isWithinReturnWindow(null, 7)).toBe(false);
+  });
+
+  it('deducts stock atomically and rolls back previous items if any item lacks stock', async () => {
+    const findAndUpdateSpy = vi.spyOn(Product, 'findOneAndUpdate');
+    const updateOneSpy = vi.spyOn(Product, 'updateOne').mockResolvedValue({ modifiedCount: 1 });
+    vi.spyOn(StockHistory, 'insertMany').mockResolvedValue([]);
+
+    // Item 1 succeeds and drops to low stock (3 < 5); Item 2 fails stock check (null)
+    findAndUpdateSpy
+      .mockResolvedValueOnce({
+        _id: 'prod1',
+        sku: 'SKU-1',
+        name: 'Part 1',
+        stock: 3,
+        lowStockThreshold: 5
+      })
+      .mockResolvedValueOnce(null);
+
+    await expect(
+      deductOrderStock(
+        [
+          { productMongoId: 'prod1', sku: 'SKU-1', partName: 'Part 1', quantity: 2 },
+          { productMongoId: 'prod2', sku: 'SKU-2', partName: 'Part 2', quantity: 10 }
+        ],
+        'PB-TEST-001'
+      )
+    ).rejects.toThrow(InsufficientStockError);
+
+    // Compensation must restore Item 1's 2 units
+    expect(updateOneSpy).toHaveBeenCalledWith(
+      { _id: 'prod1' },
+      { $inc: { stock: 2 } }
+    );
+  });
+
+  it('returns lowStockProducts when remaining stock drops below threshold', async () => {
+    vi.spyOn(Product, 'findOneAndUpdate').mockResolvedValueOnce({
+      _id: 'prod1',
+      sku: 'PB-CLG-006',
+      name: 'Aluminum Radiator',
+      stock: 2,
+      lowStockThreshold: 5
+    });
+    vi.spyOn(StockHistory, 'insertMany').mockResolvedValue([]);
+
+    const result = await deductOrderStock(
+      [{ productMongoId: 'prod1', sku: 'PB-CLG-006', partName: 'Aluminum Radiator', quantity: 1 }],
+      'PB-TEST-002'
+    );
+
+    expect(result.remainingStockBySku['PB-CLG-006']).toBe(2);
+    expect(result.lowStockProducts).toHaveLength(1);
+    expect(result.lowStockProducts[0].sku).toBe('PB-CLG-006');
+  });
+});

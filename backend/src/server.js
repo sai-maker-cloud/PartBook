@@ -1,0 +1,45 @@
+import fs from 'fs';
+import http from 'http';
+import https from 'https';
+import { env } from './config/env.js';
+import { connectMongoDB } from './config/mongodb.js';
+import { connectMySQL } from './config/mysql.js';
+import { sequelize } from './models/mysql/index.js';
+import { createApp } from './app.js';
+
+async function startServer() {
+  await connectMySQL();
+  await sequelize.sync();
+  console.log('[Partbook] MySQL connected & models synchronized.');
+
+  await connectMongoDB();
+  console.log('[Partbook] MongoDB connected.');
+
+  const app = createApp();
+
+  if (env.tls.certPath && env.tls.keyPath) {
+    const server = https.createServer(
+      {
+        cert: fs.readFileSync(env.tls.certPath),
+        key: fs.readFileSync(env.tls.keyPath),
+        minVersion: 'TLSv1.3'
+      },
+      app
+    );
+    server.listen(env.port, () => {
+      console.log(`[Partbook] HTTPS TLS 1.3 API listening on port ${env.port}`);
+    });
+    return server;
+  }
+
+  const server = http.createServer(app);
+  server.listen(env.port, () => {
+    console.log(`[Partbook] HTTP API listening on port ${env.port} (${env.nodeEnv})`);
+  });
+  return server;
+}
+
+startServer().catch((err) => {
+  console.error('[Partbook] Startup failed:', err);
+  process.exit(1);
+});

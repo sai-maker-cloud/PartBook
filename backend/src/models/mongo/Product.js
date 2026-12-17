@@ -1,0 +1,83 @@
+import mongoose from 'mongoose';
+
+const productImageSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true },
+    publicId: { type: String, default: '' },
+    source: { type: String, enum: ['camera', 'upload', 'seed'], default: 'upload' },
+    isPrimary: { type: Boolean, default: false }
+  },
+  { _id: false }
+);
+
+const technicalSpecSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true, trim: true },
+    value: { type: String, required: true, trim: true }
+  },
+  { _id: false }
+);
+
+const vehicleCompatibilitySchema = new mongoose.Schema(
+  {
+    make: { type: String, required: true, trim: true },
+    model: { type: String, required: true, trim: true },
+    yearFrom: { type: Number, required: true },
+    yearTo: { type: Number, required: true },
+    engine: { type: String, trim: true, default: '' }
+  },
+  { _id: false }
+);
+
+const productSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, index: true },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    sku: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    oemNumber: { type: String, required: true, uppercase: true, trim: true, index: true },
+    brand: { type: String, required: true, trim: true, index: true },
+    category: { type: String, required: true, trim: true, index: true },
+    description: { type: String, required: true, trim: true },
+    images: { type: [productImageSchema], default: [] },
+    price: { type: Number, required: true, min: 0 },
+    taxRate: { type: Number, min: 0, max: 100, default: null },
+    stock: { type: Number, required: true, min: 0, default: 0, index: true },
+    lowStockThreshold: { type: Number, min: 1, default: 5 },
+    isActive: { type: Boolean, default: true, index: true },
+    technicalSpecs: { type: [technicalSpecSchema], default: [] },
+    compatibleVehicles: { type: [vehicleCompatibilitySchema], default: [] },
+    createdByAdminId: { type: Number, default: null },
+    updatedByAdminId: { type: Number, default: null }
+  },
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true }
+  }
+);
+
+productSchema.virtual('stockStatus').get(function () {
+  if (this.stock <= 0) return 'Out of Stock';
+  if (this.stock < (this.lowStockThreshold || 5)) return 'Low Stock';
+  return 'In Stock';
+});
+
+productSchema.index({
+  name: 'text',
+  sku: 'text',
+  oemNumber: 'text',
+  brand: 'text',
+  category: 'text',
+  description: 'text',
+  'compatibleVehicles.make': 'text',
+  'compatibleVehicles.model': 'text'
+});
+
+productSchema.index({
+  'compatibleVehicles.make': 1,
+  'compatibleVehicles.model': 1,
+  'compatibleVehicles.yearFrom': 1,
+  'compatibleVehicles.yearTo': 1
+});
+
+export const Product = mongoose.model('Product', productSchema);

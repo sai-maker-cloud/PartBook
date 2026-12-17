@@ -1,0 +1,520 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { CardElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
+import { loadStripe } from '@stripe/stripe-js';
+import { CheckCircle2, Download, ShieldAlert, Trash2 } from 'lucide-react';
+import { apiRequest, downloadPdfReport } from '../api/client';
+import Header from '../components/Header';
+import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
+
+const stripePublishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || '';
+const hasLiveStripeKey =
+  Boolean(stripePublishableKey) && !stripePublishableKey.includes('placeholder');
+const stripePromise = hasLiveStripeKey ? loadStripe(stripePublishableKey) : null;
+
+function StripeCardConfirmation({ pendingStripe, onSuccess, onError }) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [confirming, setConfirming] = useState(false);
+
+  const handleConfirm = async (e) => {
+    e.preventDefault();
+    if (!stripe || !elements) return;
+    setConfirming(true);
+    try {
+      const cardElement = elements.getElement(CardElement);
+      const result = await stripe.confirmCardPayment(pendingStripe.clientSecret, {
+        payment_method: { card: cardElement }
+      });
+      if (result.error) {
+        onError(result.error.message || 'Stripe card confirmation failed');
+        return;
+      }
+      if (result.paymentIntent?.status === 'succeeded') {
+        const verifyRes = await apiRequest('/payments/stripe/verify', {
+          method: 'POST',
+          body: {
+            orderId: pendingStripe.order.id,
+            paymentIntentId: result.paymentIntent.id
+          }
+        });
+        onSuccess(verifyRes);
+      }
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleConfirm} className="border border-black bg-[#F8F9FA] p-5 space-y-4">
+      <h3 className="text-xs font-bold uppercase tracking-wider">
+        Complete Stripe Card Payment ({pendingStripe.order.orderNumber})
+      </h3>
+      <div className="p-3 bg-white border border-[#E5E5E5]">
+        <CardElement options={{ style: { base: { fontSize: '14px', color: '#000000' } } }} />
+      </div>
+      <button type="submit" disabled={!stripe || confirming} className="pb-btn-primary w-full">
+        {confirming ? 'Confirming with Stripe...' : `Confirm Card Payment (₹${pendingStripe.order.grandTotal})`}
+      </button>
+    </form>
+  );
+}
+
+export default function CartCheckoutPage() {
+  const location = useLocation();
+  const directItem = location.state?.directItem || null;
+
+  const { user, openAuthModal } = useAuth();
+  const { cart, updateItemQuantity, removeItem, refreshCart } = useCart();
+
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [shopName, setShopName] = useState('');
+  const [notes, setNotes] = useState('');
+  const [provider, setProvider] = useState('razorpay');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [pendingStripe, setPendingStripe] = useState(null);
+
+  useEffect(() => {
+    if (user) {
+      setDeliveryAddress(user.shopAddress || '');
+      setShopName(user.shopName || '');
+      apiRequest('/auth/addresses')
+        .then((res) => setSavedAddresses(res.addresses || []))
+        .catch(() => setSavedAddresses([]));
+    }
+  }, [user]);
+
+  const displayItems = directItem
+    ? [
+        {
+          productId: directItem.product._id,
+          sku: directItem.product.sku,
+          partName: directItem.product.name,
+          brand: directItem.product.brand,
+          image: directItem.product.images?.[0]?.url || '',
+          quantity: directItem.quantity,
+          stockAvailable: directItem.product.stock,
+          unitPrice: Number(directItem.product.price),
+          taxRate: Number(directItem.product.effectiveTaxRate ?? 18),
+          taxAmount:
+            Math.round(
+              ((Number(directItem.product.price) *
+                directItem.quantity *
+                Number(directItem.product.effectiveTaxRate ?? 18)) /
+                100 +
+                Number.EPSILON) *
+                100
+            ) / 100,
+          lineTotal:
+            Math.round(
+              (Number(directItem.product.price) *
+                directItem.quantity *
+                (1 + Number(directItem.product.effectiveTaxRate ?? 18) / 100) +
+                Number.EPSILON) *
+                100
+            ) / 100
+        }
+      ]
+    : cart.items;
+
+  const subtotal = directItem
+    ? Number(directItem.product.price) * directItem.quantity
+    : cart.subtotal;
+  const taxTotal = directItem ? displayItems[0].taxAmount : cart.taxTotal;
+  const shippingFee = directItem ? (subtotal >= 2500 ? 0 : 99) : cart.shippingFee;
+  const grandTotal = Math.round((subtotal + taxTotal + shippingFee + Number.EPSILON) * 100) / 100;
+
+  const handleCheckout = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      openAuthModal('login');
+      return;
+    }
+    if (!user.isVerified || !user.shopAddress) {
+      openAuthModal('login');
+      return;
+    }
+
+    setError('');
+    setBusy(true);
+    try {
+      const initRes = await apiRequest('/payments/initiate', {
+        method: 'POST',
+        body: {
+          provider,
+          deliveryAddress,
+          shopName,
+          notes,
+          ...(directItem
+            ? {
+                directItem: {
+                  productId: directItem.product._id,
+                  quantity: directItem.quantity
+                }
+              }
+            : {})
+        }
+      });
+
+      const { order, paymentIntent } = initRes;
+
+      if (provider === 'razorpay' && !paymentIntent.sandbox) {
+        if (!window.Razorpay) {
+          throw new Error('Razorpay checkout script failed to load');
+        }
+        await new Promise((resolve, reject) => {
+          const rzp = new window.Razorpay({
+            key: paymentIntent.keyId,
+            amount: paymentIntent.amount,
+            currency: paymentIntent.currency,
+            name: 'Partbook',
+            description: `Order ${order.orderNumber}`,
+            order_id: paymentIntent.providerOrderId,
+            prefill: {
+              name: user.fullName,
+              email: user.email,
+              contact: user.mobileNumber || ''
+            },
+            theme: { color: '#000000' },
+            handler: async (response) => {
+              try {
+                const verifyRes = await apiRequest('/payments/razorpay/verify', {
+                  method: 'POST',
+                  body: {
+                    orderId: order.id,
+                    razorpayOrderId: response.razorpay_order_id,
+                    razorpayPaymentId: response.razorpay_payment_id,
+                    razorpaySignature: response.razorpay_signature
+                  }
+                });
+                setConfirmedOrder(verifyRes);
+                await refreshCart();
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            }
+          });
+          rzp.open();
+        });
+      } else if (provider === 'stripe' && !paymentIntent.sandbox) {
+        if (!stripePromise) {
+          throw new Error('Configure VITE_STRIPE_PUBLISHABLE_KEY to complete live Stripe card payments');
+        }
+        setPendingStripe({
+          order,
+          clientSecret: paymentIntent.clientSecret
+        });
+      } else if (paymentIntent.sandbox) {
+        const verifyRes = await apiRequest('/payments/sandbox/verify', {
+          method: 'POST',
+          body: { orderId: order.id, paymentMethod: 'upi' }
+        });
+        setConfirmedOrder(verifyRes);
+        await refreshCart();
+      } else {
+        throw new Error('Unsupported payment verification flow');
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-white">
+      <Header />
+
+      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
+        <h1 className="text-2xl font-bold tracking-tight mb-6">
+          {directItem ? 'Express Buy Now Checkout' : 'Shopping Cart & Checkout'}
+        </h1>
+
+        {confirmedOrder ? (
+          <div className="border border-black bg-[#F8F9FA] p-8 max-w-xl mx-auto text-center space-y-4">
+            <CheckCircle2 className="w-10 h-10 mx-auto text-black" />
+            <h2 className="text-xl font-bold">Order Confirmed &amp; Stock Locked</h2>
+            <p className="text-xs text-[#525252]">
+              Order ID: <strong className="text-black">{confirmedOrder.orderNumber}</strong> &bull;
+              Invoice: <strong className="text-black">{confirmedOrder.invoiceNumber}</strong>
+            </p>
+            <p className="text-xs text-[#525252]">
+              A confirmation email with your structured Order Report PDF has been dispatched to your registered Gmail.
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadPdfReport(confirmedOrder.orderId, confirmedOrder.orderNumber)
+                }
+                className="pb-btn-primary text-xs gap-2"
+              >
+                <Download className="w-4 h-4" /> Download Order Report PDF
+              </button>
+              <Link to="/dashboard" className="pb-btn-secondary text-xs">
+                Track in Dashboard
+              </Link>
+            </div>
+          </div>
+        ) : !user ? (
+          <div className="border border-[#E5E5E5] p-10 text-center space-y-3">
+            <p className="text-sm font-semibold">Sign in to access your persistent cart and checkout.</p>
+            <button type="button" onClick={() => openAuthModal('login')} className="pb-btn-primary text-xs">
+              Sign In / Register
+            </button>
+          </div>
+        ) : displayItems.length === 0 ? (
+          <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-12 text-center space-y-3">
+            <p className="text-sm font-semibold">Your shopping cart is empty</p>
+            <Link to="/" className="pb-btn-primary text-xs">
+              Browse Parts Catalog
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-8 space-y-6">
+              {(!user.isVerified || !user.shopAddress) && (
+                <div className="p-4 border border-black bg-[#F8F9FA] flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4" />
+                    <span>Mobile OTP verification &amp; Shop Address are required before checkout.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('login')}
+                    className="pb-btn-primary py-1.5 px-3 text-xs"
+                  >
+                    Verify Now
+                  </button>
+                </div>
+              )}
+
+              <div className="border border-[#E5E5E5]">
+                <div className="px-4 py-3 bg-[#F8F9FA] border-b border-[#E5E5E5] text-xs font-bold uppercase tracking-wider">
+                  Order Items ({displayItems.length})
+                </div>
+                <div className="divide-y divide-[#E5E5E5]">
+                  {displayItems.map((item) => (
+                    <div key={item.productId} className="p-4 flex items-center gap-4">
+                      <img
+                        src={
+                          item.image ||
+                          'https://placehold.co/120x120/F8F9FA/1A1A1A?text=PARTBOOK'
+                        }
+                        alt={item.partName}
+                        className="w-16 h-16 object-cover border border-[#E5E5E5] bg-[#F8F9FA]"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <Link
+                          to={`/parts/${item.productId}`}
+                          className="text-sm font-semibold hover:underline block truncate"
+                        >
+                          {item.partName}
+                        </Link>
+                        <p className="text-xs text-[#525252]">
+                          SKU: {item.sku} &bull; Unit: &#8377;{item.unitPrice.toFixed(2)} &bull; GST:{' '}
+                          {item.taxRate}%
+                        </p>
+                        {item.exceedsStock && (
+                          <p className="text-[11px] font-semibold text-black mt-1">
+                            Warning: Only {item.stockAvailable} available in stock
+                          </p>
+                        )}
+                      </div>
+
+                      {!directItem && (
+                        <div className="flex items-center gap-2">
+                          <div className="flex items-center border border-[#E5E5E5]">
+                            <button
+                              type="button"
+                              onClick={() => updateItemQuantity(item.productId, item.quantity - 1)}
+                              className="w-7 h-7 text-xs font-bold"
+                            >
+                              -
+                            </button>
+                            <span className="w-8 text-center text-xs font-semibold">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={item.quantity >= item.stockAvailable}
+                              onClick={() => updateItemQuantity(item.productId, item.quantity + 1)}
+                              className="w-7 h-7 text-xs font-bold disabled:opacity-40"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeItem(item.productId)}
+                            className="p-1.5 text-[#525252] hover:text-black"
+                            aria-label="Remove item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="text-right min-w-[95px]">
+                        <p className="text-sm font-bold">
+                          &#8377;{Number(item.lineTotal).toFixed(2)}
+                        </p>
+                        <p className="text-[11px] text-[#525252]">Qty: {item.quantity}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <form id="checkout-form" onSubmit={handleCheckout} className="border border-[#E5E5E5] p-5 space-y-4">
+                <h2 className="text-xs font-bold uppercase tracking-wider">
+                  Shop Delivery Address &amp; Payment Method
+                </h2>
+
+                {savedAddresses.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-semibold mb-1.5">
+                      Choose Saved Delivery Location
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {savedAddresses.map((addr) => (
+                        <button
+                          key={addr.id}
+                          type="button"
+                          onClick={() => {
+                            setDeliveryAddress(addr.address);
+                            if (addr.shopName) setShopName(addr.shopName);
+                          }}
+                          className={`px-3 py-1.5 text-xs border ${
+                            deliveryAddress === addr.address
+                              ? 'bg-black text-white border-black'
+                              : 'bg-white text-black border-[#E5E5E5] hover:border-black'
+                          }`}
+                        >
+                          {addr.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Shop / Garage Name</label>
+                    <input
+                      type="text"
+                      value={shopName}
+                      onChange={(e) => setShopName(e.target.value)}
+                      className="pb-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Payment Gateway</label>
+                    <select
+                      value={provider}
+                      onChange={(e) => {
+                        setProvider(e.target.value);
+                        setPendingStripe(null);
+                      }}
+                      className="pb-input"
+                    >
+                      <option value="razorpay">Razorpay (UPI / Cards / NetBanking)</option>
+                      <option value="stripe">Stripe (Cards / International)</option>
+                      <option value="sandbox">Dev Sandbox Instant Checkout</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Confirmed Delivery Address *
+                  </label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    className="pb-input"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Dispatch Instructions</label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="pb-input"
+                    placeholder="Optional gate/bay delivery instructions"
+                  />
+                </div>
+              </form>
+
+              {pendingStripe && stripePromise && (
+                <Elements stripe={stripePromise}>
+                  <StripeCardConfirmation
+                    pendingStripe={pendingStripe}
+                    onError={setError}
+                    onSuccess={async (verifyRes) => {
+                      setPendingStripe(null);
+                      setConfirmedOrder(verifyRes);
+                      await refreshCart();
+                    }}
+                  />
+                </Elements>
+              )}
+            </div>
+
+            <div className="lg:col-span-4">
+              <div className="border border-black bg-[#F8F9FA] p-5 space-y-4 sticky top-28">
+                <h2 className="text-xs font-bold uppercase tracking-wider border-b border-[#E5E5E5] pb-3">
+                  GST Price Summary
+                </h2>
+                <div className="space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-[#525252]">Subtotal (Excl. GST)</span>
+                    <span>&#8377;{Number(subtotal).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#525252]">Total GST / Tax</span>
+                    <span>&#8377;{Number(taxTotal).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#525252]">Shipping</span>
+                    <span>{shippingFee === 0 ? 'FREE' : `₹${Number(shippingFee).toFixed(2)}`}</span>
+                  </div>
+                  <div className="border-t border-black pt-3 flex justify-between text-base font-bold">
+                    <span>Grand Total</span>
+                    <span>&#8377;{Number(grandTotal).toFixed(2)}</span>
+                  </div>
+                </div>
+
+                {error && (
+                  <p className="text-xs border border-black bg-white p-2.5 font-medium">{error}</p>
+                )}
+
+                <button
+                  type="submit"
+                  form="checkout-form"
+                  disabled={busy || cart.hasStockIssues || Boolean(pendingStripe)}
+                  className="w-full pb-btn-primary"
+                >
+                  {busy
+                    ? 'Processing & Verifying Payment...'
+                    : pendingStripe
+                      ? 'Complete Card Form Below'
+                      : `Pay ₹${Number(grandTotal).toFixed(2)}`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
