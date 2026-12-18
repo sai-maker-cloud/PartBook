@@ -40,15 +40,15 @@ export function requireVerifiedUser(req, res, next) {
   if (!req.user.isVerified) {
     return res.status(403).json({
       success: false,
-      code: 'MOBILE_OTP_REQUIRED',
-      message: 'Please complete Mobile Number OTP verification before placing orders.'
+      code: 'EMAIL_OTP_REQUIRED',
+      message: 'Please complete Gmail OTP verification before placing orders.'
     });
   }
   if (!req.user.shopAddressEncrypted) {
     return res.status(403).json({
       success: false,
-      code: 'SHOP_ADDRESS_REQUIRED',
-      message: 'Please provide your Shop Delivery Address before placing orders.'
+      code: 'ADDRESS_REQUIRED',
+      message: 'Please provide your Address before placing orders.'
     });
   }
   next();

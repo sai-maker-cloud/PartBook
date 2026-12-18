@@ -148,8 +148,6 @@ export async function adminListUsers(req, res, next) {
           email: u.email,
           authProvider: u.authProvider,
           maskedMobile: mobile ? maskMobile(mobile) : 'Not set',
-          shopName: u.shopName || '',
-          gstin: u.gstin || '',
           isVerified: Boolean(u.isVerified),
           isActive: Boolean(u.isActive),
           createdAt: u.createdAt

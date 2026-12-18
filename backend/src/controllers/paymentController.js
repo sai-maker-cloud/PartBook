@@ -10,10 +10,9 @@ import {
 import { Product } from '../models/mongo/Product.js';
 import { decryptPII, encryptPII } from '../services/cryptoService.js';
 import {
-  sendAdminLowStockEmail,
-  sendAdminNewOrderEmail,
-  sendOrderConfirmationEmail
+  isGmailSmtpConfigured
 } from '../services/emailService.js';
+import { dispatchConfirmedOrderNotifications } from '../services/orderNotificationService.js';
 import { deductOrderStock, InsufficientStockError } from '../services/inventoryService.js';
 import {
   createPaymentIntent,
@@ -24,7 +23,6 @@ import {
   verifyStripePaymentIntent,
   verifyStripeWebhookSignature
 } from '../services/paymentService.js';
-import { generateOrderReportPdf } from '../services/pdfService.js';
 import { calculateOrderTotals, getCategoryTaxRateMap, round2 } from '../services/taxService.js';
 
 function generateOrderRefs() {
@@ -177,50 +175,40 @@ export async function confirmPaidOrderAndDeductStock({
   }
 
   if (alreadyProcessed) {
-    return { order: lockedOrder, alreadyProcessed: true };
+    const smtpActive = isGmailSmtpConfigured();
+    return {
+      order: lockedOrder,
+      alreadyProcessed: true,
+      emailDelivery: {
+        sent: smtpActive,
+        mode: smtpActive ? 'smtp' : 'sandbox',
+        recipient: lockedOrder.customerEmail,
+        alreadySent: true
+      }
+    };
   }
 
   await lockedOrder.reload({ include: [{ model: OrderItem, as: 'items' }] });
   const freshPayment = paymentRecord ? await paymentRecord.reload() : null;
 
-  const customerMobile = decryptPII(lockedOrder.customerMobileEncrypted);
-  const deliveryAddress = decryptPII(lockedOrder.deliveryAddressEncrypted);
-
-  const pdfBuffer = await generateOrderReportPdf({
+  const emailDelivery = await dispatchConfirmedOrderNotifications({
     order: lockedOrder,
-    items: lockedOrder.items,
     payment: freshPayment,
-    customerMobile,
-    deliveryAddress
+    stockResult,
+    includeAdminAlerts: true
   });
 
-  Promise.allSettled([
-    sendOrderConfirmationEmail({
-      userEmail: lockedOrder.customerEmail,
-      order: lockedOrder,
-      items: lockedOrder.items,
-      payment: freshPayment,
-      deliveryAddress,
-      pdfBuffer
-    }),
-    sendAdminNewOrderEmail({
-      order: lockedOrder,
-      items: lockedOrder.items,
-      customerMobile,
-      deliveryAddress,
-      remainingStockBySku: stockResult.remainingStockBySku
-    }),
-    ...(stockResult.lowStockProducts.length > 0
-      ? [sendAdminLowStockEmail({ products: stockResult.lowStockProducts })]
-      : [])
-  ]).catch((err) => console.error('Email notification dispatch warning:', err.message));
-
-  return { order: lockedOrder, payment: freshPayment, alreadyProcessed: false };
+  return {
+    order: lockedOrder,
+    payment: freshPayment,
+    alreadyProcessed: false,
+    emailDelivery
+  };
 }
 
 export async function initiateCheckout(req, res, next) {
   try {
-    const { provider, deliveryAddress, shopName, notes, directItem } = req.body;
+    const { provider, deliveryAddress, recipientName, shopName, notes, directItem } = req.body;
 
     let itemPairs = [];
     if (directItem) {
@@ -288,12 +276,12 @@ export async function initiateCheckout(req, res, next) {
           shippingFee: totals.shippingFee,
           grandTotal: totals.grandTotal,
           currency: 'INR',
-          customerNameSnapshot: req.user.fullName,
+          customerNameSnapshot: recipientName || shopName || req.user.fullName,
           customerEmail: req.user.email,
           customerMobileEncrypted: encryptPII(finalMobile),
           deliveryAddressEncrypted: encryptPII(finalAddress),
-          shopNameSnapshot: shopName || req.user.shopName || null,
-          gstinSnapshot: req.user.gstin || null,
+          shopNameSnapshot: null,
+          gstinSnapshot: null,
           notes: notes || null
         },
         { transaction: t }
@@ -415,7 +403,8 @@ export async function verifyRazorpayPayment(req, res, next) {
       message: 'Payment verified and order confirmed',
       orderNumber: result.order.orderNumber,
       invoiceNumber: result.order.invoiceNumber,
-      orderId: Number(result.order.id)
+      orderId: Number(result.order.id),
+      emailDelivery: result.emailDelivery
     });
   } catch (err) {
     next(err);
@@ -476,7 +465,8 @@ export async function verifyStripePayment(req, res, next) {
       message: 'Stripe payment verified and order confirmed',
       orderNumber: result.order.orderNumber,
       invoiceNumber: result.order.invoiceNumber,
-      orderId: Number(result.order.id)
+      orderId: Number(result.order.id),
+      emailDelivery: result.emailDelivery
     });
   } catch (err) {
     next(err);
@@ -532,7 +522,8 @@ export async function verifySandboxPayment(req, res, next) {
       message: 'Sandbox payment verified and order confirmed',
       orderNumber: result.order.orderNumber,
       invoiceNumber: result.order.invoiceNumber,
-      orderId: Number(result.order.id)
+      orderId: Number(result.order.id),
+      emailDelivery: result.emailDelivery
     });
   } catch (err) {
     next(err);

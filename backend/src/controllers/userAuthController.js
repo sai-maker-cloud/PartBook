@@ -12,9 +12,9 @@ import {
 import { sendPasswordResetOtpEmail } from '../services/emailService.js';
 import { verifyGoogleIdToken } from '../services/googleAuthService.js';
 import {
-  issueMobileOtp,
+  issueEmailOtp,
   issuePasswordResetOtp,
-  verifyMobileOtp
+  verifyEmailOtp
 } from '../services/otpService.js';
 import {
   USER_REFRESH_COOKIE,
@@ -26,7 +26,7 @@ import {
 
 function sanitizeUserResponse(user) {
   const mobile = user.mobileEncrypted ? decryptPII(user.mobileEncrypted) : null;
-  const shopAddress = user.shopAddressEncrypted ? decryptPII(user.shopAddressEncrypted) : null;
+  const address = user.shopAddressEncrypted ? decryptPII(user.shopAddressEncrypted) : null;
   return {
     id: Number(user.id),
     fullName: user.fullName,
@@ -34,11 +34,9 @@ function sanitizeUserResponse(user) {
     authProvider: user.authProvider,
     mobileNumber: mobile,
     maskedMobile: mobile ? maskMobile(mobile) : null,
-    shopName: user.shopName || '',
-    shopAddress: shopAddress || '',
-    gstin: user.gstin || '',
+    address: address || '',
     isVerified: Boolean(user.isVerified),
-    needsOnboarding: !user.isVerified || !shopAddress || !mobile,
+    needsOnboarding: !user.isVerified || !address || !mobile,
     createdAt: user.createdAt
   };
 }
@@ -53,7 +51,8 @@ async function issueUserSession(user, res) {
 
 export async function registerUser(req, res, next) {
   try {
-    const { fullName, email, password, mobileNumber, shopName, shopAddress, gstin } = req.body;
+    const { fullName, email, password, mobileNumber, address, shopAddress } = req.body;
+    const resolvedAddress = (address || shopAddress || '').trim();
     const normalizedEmail = email.toLowerCase();
     const normalizedMobile = normalizeMobile(mobileNumber);
     const mobileHash = hmacBlindIndex(normalizedMobile);
@@ -77,24 +76,35 @@ export async function registerUser(req, res, next) {
       authProvider: 'local',
       mobileEncrypted: encryptPII(normalizedMobile),
       mobileHash,
-      shopName: shopName || null,
-      shopAddressEncrypted: encryptPII(shopAddress),
-      gstin: gstin || null,
+      shopName: null,
+      shopAddressEncrypted: encryptPII(resolvedAddress),
+      gstin: null,
       isVerified: false,
       isActive: true
     });
 
-    const otpMeta = await issueMobileOtp({
-      userId: user.id,
-      mobileNumber: normalizedMobile,
-      purpose: 'registration'
-    });
+    let otpMeta;
+    try {
+      otpMeta = await issueEmailOtp({
+        userId: user.id,
+        userEmail: user.email,
+        userName: user.fullName,
+        mobileNumber: normalizedMobile,
+        purpose: 'registration'
+      });
+    } catch (otpErr) {
+      await user.destroy().catch(() => {});
+      return res.status(502).json({
+        success: false,
+        message: otpErr.message || 'Failed to send verification OTP via Gmail'
+      });
+    }
 
     const accessToken = await issueUserSession(user, res);
 
     return res.status(201).json({
       success: true,
-      message: 'Account created. Please verify the 6-digit OTP sent to your mobile number.',
+      message: `Account created. Verify the 6-digit OTP sent to ${otpMeta.maskedEmail || 'your Gmail'}.`,
       accessToken,
       user: sanitizeUserResponse(user),
       otp: otpMeta
@@ -108,7 +118,7 @@ export async function verifyUserOtp(req, res, next) {
   try {
     const targetUserId = req.user.id;
 
-    const result = await verifyMobileOtp({
+    const result = await verifyEmailOtp({
       userId: targetUserId,
       otp: req.body.otp,
       purpose: req.body.purpose
@@ -152,19 +162,17 @@ export async function resendUserOtp(req, res, next) {
       mobileNumber = decryptPII(user.mobileEncrypted);
     }
 
-    if (!mobileNumber) {
-      return res.status(400).json({ success: false, message: 'Mobile number is required to send OTP' });
-    }
-
-    const otpMeta = await issueMobileOtp({
+    const otpMeta = await issueEmailOtp({
       userId: user.id,
+      userEmail: user.email,
+      userName: user.fullName,
       mobileNumber,
       purpose: req.body.purpose || 'registration'
     });
 
     return res.json({
       success: true,
-      message: `OTP sent to ${otpMeta.maskedMobile}`,
+      message: `Verification OTP sent to ${otpMeta.maskedEmail}`,
       otp: otpMeta
     });
   } catch (err) {
@@ -246,7 +254,8 @@ export async function googleAuthUser(req, res, next) {
 export async function completeGoogleOnboarding(req, res, next) {
   try {
     const user = req.user;
-    const { mobileNumber, shopName, shopAddress, gstin } = req.body;
+    const { fullName, mobileNumber, address, shopAddress } = req.body;
+    const resolvedAddress = (address || shopAddress || '').trim();
     const normalizedMobile = normalizeMobile(mobileNumber);
     const mobileHash = hmacBlindIndex(normalizedMobile);
 
@@ -256,23 +265,26 @@ export async function completeGoogleOnboarding(req, res, next) {
     }
 
     await user.update({
+      ...(fullName ? { fullName } : {}),
       mobileEncrypted: encryptPII(normalizedMobile),
       mobileHash,
-      shopName: shopName || user.shopName || null,
-      shopAddressEncrypted: encryptPII(shopAddress),
-      gstin: gstin || user.gstin || null,
+      shopName: null,
+      shopAddressEncrypted: encryptPII(resolvedAddress),
+      gstin: null,
       isVerified: false
     });
 
-    const otpMeta = await issueMobileOtp({
+    const otpMeta = await issueEmailOtp({
       userId: user.id,
+      userEmail: user.email,
+      userName: fullName || user.fullName,
       mobileNumber: normalizedMobile,
       purpose: 'google_onboarding'
     });
 
     return res.json({
       success: true,
-      message: 'Shop address saved. Verify the 6-digit OTP sent to your mobile number to activate checkout.',
+      message: `Address saved. Verify the 6-digit OTP sent to ${otpMeta.maskedEmail || 'your Gmail'} to activate checkout.`,
       user: sanitizeUserResponse(user),
       otp: otpMeta
     });
@@ -336,12 +348,11 @@ export async function getUserProfile(req, res) {
 
 export async function updateUserProfile(req, res, next) {
   try {
-    const { fullName, shopName, shopAddress, gstin } = req.body;
+    const { fullName, address, shopAddress } = req.body;
+    const resolvedAddress = (address || shopAddress || '').trim();
     const updates = {};
     if (fullName) updates.fullName = fullName;
-    if (shopName !== undefined) updates.shopName = shopName || null;
-    if (shopAddress) updates.shopAddressEncrypted = encryptPII(shopAddress);
-    if (gstin !== undefined) updates.gstin = gstin || null;
+    if (resolvedAddress) updates.shopAddressEncrypted = encryptPII(resolvedAddress);
 
     await req.user.update(updates);
     return res.json({
@@ -386,7 +397,7 @@ export async function resetPassword(req, res, next) {
       return res.status(400).json({ success: false, message: 'Invalid email or reset code' });
     }
 
-    const result = await verifyMobileOtp({
+    const result = await verifyEmailOtp({
       userId: user.id,
       otp,
       purpose: 'password_reset'
@@ -440,7 +451,7 @@ export async function listMyAddresses(req, res, next) {
       addresses: rows.map((r) => ({
         id: Number(r.id),
         label: r.label,
-        shopName: r.shopName || '',
+        recipientName: r.shopName || '',
         address: decryptPII(r.addressEncrypted),
         isDefault: Boolean(r.isDefault)
       }))
@@ -452,18 +463,18 @@ export async function listMyAddresses(req, res, next) {
 
 export async function addMyAddress(req, res, next) {
   try {
-    const { label, shopName, address, isDefault } = req.body;
+    const { label, recipientName, shopName, address, isDefault } = req.body;
+    const contactName = (recipientName || shopName || '').trim();
     if (isDefault) {
       await UserAddress.update({ isDefault: false }, { where: { userId: req.user.id } });
       await req.user.update({
-        shopAddressEncrypted: encryptPII(address),
-        ...(shopName ? { shopName } : {})
+        shopAddressEncrypted: encryptPII(address)
       });
     }
     const created = await UserAddress.create({
       userId: req.user.id,
       label,
-      shopName: shopName || null,
+      shopName: contactName || null,
       addressEncrypted: encryptPII(address),
       isDefault
     });
@@ -472,7 +483,7 @@ export async function addMyAddress(req, res, next) {
       address: {
         id: Number(created.id),
         label: created.label,
-        shopName: created.shopName || '',
+        recipientName: created.shopName || '',
         address,
         isDefault: Boolean(created.isDefault)
       }

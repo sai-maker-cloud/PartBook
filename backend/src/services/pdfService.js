@@ -4,11 +4,24 @@ function formatInr(amount) {
   return `INR ${Number(amount || 0).toFixed(2)}`;
 }
 
-function summarizeMetadata(meta) {
-  if (!meta) return 'Standard OEM Specification';
+function parseMetadataSnapshot(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  return raw;
+}
+
+function summarizeMetadata(rawMeta, oemNumber = '') {
+  const meta = parseMetadataSnapshot(rawMeta);
   const parts = [];
   if (meta.brand) parts.push(`Brand: ${meta.brand}`);
-  if (meta.oemNumber) parts.push(`OEM: ${meta.oemNumber}`);
+  const oem = meta.oemNumber || oemNumber;
+  if (oem) parts.push(`OEM: ${oem}`);
   if (Array.isArray(meta.technicalSpecs) && meta.technicalSpecs.length > 0) {
     const specs = meta.technicalSpecs
       .slice(0, 3)
@@ -23,15 +36,15 @@ function summarizeMetadata(meta) {
       .join('; ');
     parts.push(`Fits: ${veh}`);
   }
-  return parts.join(' | ');
+  return parts.join(' | ') || 'Standard OEM Specification';
 }
 
 export async function generateOrderReportPdf({
   order,
-  items,
-  payment,
-  customerMobile,
-  deliveryAddress
+  items = [],
+  payment = null,
+  customerMobile = '',
+  deliveryAddress = ''
 }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 42 });
@@ -69,25 +82,27 @@ export async function generateOrderReportPdf({
     doc.rect(42, y, 248, 92).stroke('#E5E5E5');
     doc.rect(305, y, 248, 92).stroke('#E5E5E5');
 
-    doc.font('Helvetica-Bold').fontSize(9).text('BILL TO / SHOP DELIVERY ADDRESS', 52, y + 10);
-    doc.font('Helvetica-Bold').fontSize(10).text(order.customerNameSnapshot, 52, y + 25);
+    doc.font('Helvetica-Bold').fontSize(9).text('BILL TO / DELIVERY ADDRESS', 52, y + 10);
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(10)
+      .text(order.customerNameSnapshot || 'Customer', 52, y + 26, {
+        width: 228,
+        height: 14,
+        ellipsis: true
+      });
     doc.font('Helvetica').fontSize(8.5);
-    if (order.shopNameSnapshot) {
-      doc.text(order.shopNameSnapshot, 52, y + 38, { width: 228 });
-    }
-    doc.text(`Mobile: ${customerMobile || 'Verified'}`, 52, y + 51);
-    if (order.gstinSnapshot) {
-      doc.text(`GSTIN: ${order.gstinSnapshot}`, 52, y + 63);
-    }
-    doc.text(deliveryAddress || 'Registered Shop Address', 52, y + 75, {
+    doc.text(`Mobile: ${customerMobile || 'Verified'}`, 52, y + 43);
+    doc.text(deliveryAddress || 'Registered Address', 52, y + 58, {
       width: 228,
-      height: 22,
+      height: 28,
       ellipsis: true
     });
 
     doc.font('Helvetica-Bold').fontSize(9).text('ORDER & PAYMENT METADATA', 315, y + 10);
     doc.font('Helvetica').fontSize(8.5);
-    doc.text(`Order Timestamp: ${new Date(order.createdAt).toISOString()}`, 315, y + 26, { width: 228 });
+    const orderTimestamp = new Date(order.confirmedAt || order.createdAt || Date.now()).toISOString();
+    doc.text(`Order Timestamp: ${orderTimestamp}`, 315, y + 26, { width: 228 });
     doc.text(`Order Status: ${order.status}`, 315, y + 39);
     doc.text(`Payment Status: ${order.paymentStatus}`, 315, y + 52);
     doc.text(
@@ -117,7 +132,7 @@ export async function generateOrderReportPdf({
     doc.fillColor('#000000');
 
     for (const item of items) {
-      const metaLine = summarizeMetadata(item.metadataSnapshot);
+      const metaLine = summarizeMetadata(item.metadataSnapshot, item.oemNumber);
       const rowHeight = 52;
 
       if (y + rowHeight > 740) {

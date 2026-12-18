@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CardElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
-import { CheckCircle2, Download, ShieldAlert, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, Mail, ShieldAlert, Trash2 } from 'lucide-react';
 import { apiRequest, downloadPdfReport } from '../api/client';
 import Header from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -72,18 +72,19 @@ export default function CartCheckoutPage() {
 
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [shopName, setShopName] = useState('');
+  const [recipientName, setRecipientName] = useState('');
   const [notes, setNotes] = useState('');
   const [provider, setProvider] = useState('razorpay');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [resendState, setResendState] = useState({ busy: false, message: '' });
   const [pendingStripe, setPendingStripe] = useState(null);
 
   useEffect(() => {
     if (user) {
-      setDeliveryAddress(user.shopAddress || '');
-      setShopName(user.shopName || '');
+      setDeliveryAddress(user.address || user.shopAddress || '');
+      setRecipientName(user.fullName || '');
       apiRequest('/auth/addresses')
         .then((res) => setSavedAddresses(res.addresses || []))
         .catch(() => setSavedAddresses([]));
@@ -136,7 +137,7 @@ export default function CartCheckoutPage() {
       openAuthModal('login');
       return;
     }
-    if (!user.isVerified || !user.shopAddress) {
+    if (!user.isVerified || !(user.address || user.shopAddress)) {
       openAuthModal('login');
       return;
     }
@@ -149,7 +150,7 @@ export default function CartCheckoutPage() {
         body: {
           provider,
           deliveryAddress,
-          shopName,
+          recipientName,
           notes,
           ...(directItem
             ? {
@@ -238,16 +239,33 @@ export default function CartCheckoutPage() {
         </h1>
 
         {confirmedOrder ? (
-          <div className="border border-black bg-[#F8F9FA] p-8 max-w-xl mx-auto text-center space-y-4">
+          <div className="border border-black bg-[#F8F9FA] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4">
             <CheckCircle2 className="w-10 h-10 mx-auto text-black" />
             <h2 className="text-xl font-bold">Order Confirmed &amp; Stock Locked</h2>
             <p className="text-xs text-[#525252]">
               Order ID: <strong className="text-black">{confirmedOrder.orderNumber}</strong> &bull;
               Invoice: <strong className="text-black">{confirmedOrder.invoiceNumber}</strong>
             </p>
-            <p className="text-xs text-[#525252]">
-              A confirmation email with your structured Order Report PDF has been dispatched to your registered Gmail.
-            </p>
+            <div className="p-3 border border-[#E5E5E5] bg-white text-xs text-left space-y-1">
+              {confirmedOrder.emailDelivery?.mode === 'smtp' && confirmedOrder.emailDelivery?.sent ? (
+                <p className="text-black">
+                  <strong>Gmail Sent:</strong> Your Order Report PDF was emailed to{' '}
+                  <span className="font-mono">{confirmedOrder.emailDelivery.recipient}</span>.
+                </p>
+              ) : confirmedOrder.emailDelivery?.mode === 'failed' ? (
+                <p className="text-black">
+                  <strong>Gmail Delivery Failed:</strong>{' '}
+                  {confirmedOrder.emailDelivery.error || 'Could not reach Gmail SMTP.'} Use the button below to download your PDF or retry email delivery.
+                </p>
+              ) : (
+                <p className="text-[#525252]">
+                  <strong>Email Sandbox Mode:</strong> Your Order Report PDF is generated below. To send real Gmail emails, set <code>GMAIL_USER</code> and <code>GMAIL_APP_PASSWORD</code> in <code>backend/.env</code> and restart the backend.
+                </p>
+              )}
+              {resendState.message && (
+                <p className="text-black font-medium pt-1">{resendState.message}</p>
+              )}
+            </div>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               <button
                 type="button"
@@ -257,6 +275,27 @@ export default function CartCheckoutPage() {
                 className="pb-btn-primary text-xs gap-2"
               >
                 <Download className="w-4 h-4" /> Download Order Report PDF
+              </button>
+              <button
+                type="button"
+                disabled={resendState.busy}
+                onClick={async () => {
+                  setResendState({ busy: true, message: '' });
+                  try {
+                    const res = await apiRequest(`/orders/${confirmedOrder.orderId}/resend-email`, {
+                      method: 'POST'
+                    });
+                    if (res.emailDelivery) {
+                      setConfirmedOrder((prev) => ({ ...prev, emailDelivery: res.emailDelivery }));
+                    }
+                    setResendState({ busy: false, message: res.message });
+                  } catch (err) {
+                    setResendState({ busy: false, message: err.message });
+                  }
+                }}
+                className="pb-btn-secondary text-xs gap-1.5"
+              >
+                <Mail className="w-4 h-4" /> {resendState.busy ? 'Sending...' : 'Email Order PDF'}
               </button>
               <Link to="/dashboard" className="pb-btn-secondary text-xs">
                 Track in Dashboard
@@ -280,11 +319,11 @@ export default function CartCheckoutPage() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-8 space-y-6">
-              {(!user.isVerified || !user.shopAddress) && (
+              {(!user.isVerified || !(user.address || user.shopAddress)) && (
                 <div className="p-4 border border-black bg-[#F8F9FA] flex items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-2">
                     <ShieldAlert className="w-4 h-4" />
-                    <span>Mobile OTP verification &amp; Shop Address are required before checkout.</span>
+                    <span>Gmail OTP verification &amp; Address are required before checkout.</span>
                   </div>
                   <button
                     type="button"
@@ -379,7 +418,7 @@ export default function CartCheckoutPage() {
 
               <form id="checkout-form" onSubmit={handleCheckout} className="border border-[#E5E5E5] p-5 space-y-4">
                 <h2 className="text-xs font-bold uppercase tracking-wider">
-                  Shop Delivery Address &amp; Payment Method
+                  Delivery Address &amp; Payment Method
                 </h2>
 
                 {savedAddresses.length > 0 && (
@@ -394,7 +433,9 @@ export default function CartCheckoutPage() {
                           type="button"
                           onClick={() => {
                             setDeliveryAddress(addr.address);
-                            if (addr.shopName) setShopName(addr.shopName);
+                            if (addr.recipientName || addr.shopName) {
+                              setRecipientName(addr.recipientName || addr.shopName);
+                            }
                           }}
                           className={`px-3 py-1.5 text-xs border ${
                             deliveryAddress === addr.address
@@ -411,11 +452,11 @@ export default function CartCheckoutPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Shop / Garage Name</label>
+                    <label className="block text-xs font-semibold mb-1">Full Name / Recipient</label>
                     <input
                       type="text"
-                      value={shopName}
-                      onChange={(e) => setShopName(e.target.value)}
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
                       className="pb-input"
                     />
                   </div>
@@ -437,7 +478,7 @@ export default function CartCheckoutPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">
-                    Confirmed Delivery Address *
+                    Address *
                   </label>
                   <textarea
                     required

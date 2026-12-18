@@ -2,27 +2,101 @@ import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 
 let cachedTransporter = null;
+let cachedPortMode = '465';
 
-function getTransporter() {
-  if (cachedTransporter) return cachedTransporter;
+export function isGmailSmtpConfigured() {
+  return Boolean(env.email.gmailUser && env.email.gmailAppPassword);
+}
 
-  if (env.email.gmailUser && env.email.gmailAppPassword) {
-    cachedTransporter = nodemailer.createTransport({
-      service: 'gmail',
-      host: 'smtp.gmail.com',
-      port: 465,
-      secure: true,
-      auth: {
-        user: env.email.gmailUser,
-        pass: env.email.gmailAppPassword
-      }
-    });
+function createGmailTransporter(portMode = '465') {
+  const useStartTls = portMode === '587';
+  return nodemailer.createTransport({
+    host: 'smtp.gmail.com',
+    port: useStartTls ? 587 : 465,
+    secure: !useStartTls,
+    requireTLS: useStartTls,
+    family: 4,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    auth: {
+      user: env.email.gmailUser,
+      pass: env.email.gmailAppPassword
+    }
+  });
+}
+
+function getTransporter(portMode = cachedPortMode) {
+  if (cachedTransporter && cachedPortMode === portMode) return cachedTransporter;
+
+  if (isGmailSmtpConfigured()) {
+    cachedPortMode = portMode;
+    cachedTransporter = createGmailTransporter(portMode);
   } else {
     cachedTransporter = nodemailer.createTransport({
       jsonTransport: true
     });
   }
   return cachedTransporter;
+}
+
+function isRetryableNetworkError(err) {
+  const code = String(err?.code || '').toUpperCase();
+  return ['ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'ENETUNREACH', 'EHOSTUNREACH', 'ECONNRESET'].includes(
+    code
+  );
+}
+
+export async function verifyEmailTransport() {
+  if (!isGmailSmtpConfigured()) {
+    console.info(
+      '[Partbook Email] Running in Sandbox mode (configure GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env for real Gmail delivery).'
+    );
+    return { configured: false, verified: false, mode: 'sandbox' };
+  }
+
+  try {
+    await getTransporter('465').verify();
+    console.info('[Partbook Email] Gmail SMTP (port 465) verified and ready.');
+    return { configured: true, verified: true, mode: 'smtp', port: 465 };
+  } catch (err) {
+    if (isRetryableNetworkError(err)) {
+      try {
+        cachedTransporter = null;
+        await getTransporter('587').verify();
+        console.info('[Partbook Email] Gmail SMTP (port 587 STARTTLS) verified and ready.');
+        return { configured: true, verified: true, mode: 'smtp', port: 587 };
+      } catch (fallbackErr) {
+        cachedTransporter = null;
+        console.error('[Partbook Email Warning] Gmail SMTP verification failed:', fallbackErr.message);
+        return { configured: true, verified: false, mode: 'smtp', error: fallbackErr.message };
+      }
+    }
+    cachedTransporter = null;
+    console.error('[Partbook Email Warning] Gmail SMTP verification failed:', err.message);
+    return { configured: true, verified: false, mode: 'smtp', error: err.message };
+  }
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function parseMetadataSnapshot(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  return raw;
 }
 
 function wrapMonochromeTemplate({ title, subtitle, bodyHtml, ctaLabel, ctaUrl }) {
@@ -66,48 +140,87 @@ function wrapMonochromeTemplate({ title, subtitle, bodyHtml, ctaLabel, ctaUrl })
 }
 
 async function sendMail({ to, subject, html, attachments = [] }) {
-  const transporter = getTransporter();
+  if (!to || !String(to).includes('@')) {
+    throw new Error(`Invalid recipient email address: ${to || 'empty'}`);
+  }
+
+  const smtpConfigured = isGmailSmtpConfigured();
   const fromAddress = env.email.gmailUser
     ? `"Partbook" <${env.email.gmailUser}>`
     : '"Partbook" <no-reply@partbook.local>';
 
-  const info = await transporter.sendMail({
+  const normalizedAttachments = (attachments || [])
+    .filter((att) => att && att.content)
+    .map((att) => ({
+      ...att,
+      content: Buffer.isBuffer(att.content) ? att.content : Buffer.from(att.content),
+      contentDisposition: att.contentDisposition || 'attachment'
+    }));
+
+  const mailOptions = {
     from: fromAddress,
     to,
     subject,
     html,
-    attachments
-  });
+    attachments: normalizedAttachments
+  };
 
-  if (!env.email.gmailUser || !env.email.gmailAppPassword) {
-    console.info(`[Partbook Email Sandbox] To: ${to} | Subject: ${subject}`);
+  let info;
+  try {
+    info = await getTransporter().sendMail(mailOptions);
+  } catch (err) {
+    cachedTransporter = null;
+    if (smtpConfigured && isRetryableNetworkError(err)) {
+      const altPort = cachedPortMode === '465' ? '587' : '465';
+      try {
+        info = await getTransporter(altPort).sendMail(mailOptions);
+      } catch (retryErr) {
+        cachedTransporter = null;
+        console.error(`[Partbook Email Error] To: ${to} | Subject: ${subject} | ${retryErr.message}`);
+        throw retryErr;
+      }
+    } else {
+      console.error(`[Partbook Email Error] To: ${to} | Subject: ${subject} | ${err.message}`);
+      throw err;
+    }
   }
+
+  if (!smtpConfigured) {
+    console.info(`[Partbook Email Sandbox] To: ${to} | Subject: ${subject}`);
+  } else {
+    console.info(`[Partbook Email Sent] To: ${to} | Subject: ${subject} | MessageId: ${info.messageId}`);
+  }
+
+  info.deliveryMode = smtpConfigured ? 'smtp' : 'sandbox';
+  info.deliverySent = true;
+  info.recipient = to;
   return info;
 }
 
-function buildItemsTableHtml(items) {
+function buildItemsTableHtml(items = []) {
   const rows = items
     .map((item) => {
-      const meta = item.metadataSnapshot || {};
+      const meta = parseMetadataSnapshot(item.metadataSnapshot);
       const specsText = Array.isArray(meta.technicalSpecs) && meta.technicalSpecs.length > 0
         ? meta.technicalSpecs.slice(0, 3).map((s) => `${s.key}: ${s.value}`).join(', ')
         : '';
       const vehText = Array.isArray(meta.compatibleVehicles) && meta.compatibleVehicles.length > 0
         ? meta.compatibleVehicles.slice(0, 2).map((v) => `${v.make} ${v.model} (${v.yearFrom}-${v.yearTo})`).join('; ')
         : '';
+      const oemCode = item.oemNumber || meta.oemNumber || 'N/A';
 
       return `
       <tr>
         <td>
-          <strong>${item.partName}</strong><br/>
-          <span style="color:#525252;font-size:12px;">Brand: ${meta.brand || 'OEM'} | ID: ${item.productMongoId} | SKU: ${item.sku} | OEM: ${item.oemNumber || 'N/A'}</span>
-          ${specsText ? `<br/><span style="color:#525252;font-size:11px;">Specs: ${specsText}</span>` : ''}
-          ${vehText ? `<br/><span style="color:#525252;font-size:11px;">Fits: ${vehText}</span>` : ''}
+          <strong>${escapeHtml(item.partName)}</strong><br/>
+          <span style="color:#525252;font-size:12px;">Brand: ${escapeHtml(meta.brand || 'OEM')} | ID: ${escapeHtml(item.productMongoId)} | SKU: ${escapeHtml(item.sku)} | OEM: ${escapeHtml(oemCode)}</span>
+          ${specsText ? `<br/><span style="color:#525252;font-size:11px;">Specs: ${escapeHtml(specsText)}</span>` : ''}
+          ${vehText ? `<br/><span style="color:#525252;font-size:11px;">Fits: ${escapeHtml(vehText)}</span>` : ''}
         </td>
-        <td>${item.quantity}</td>
-        <td>INR ${Number(item.unitPrice).toFixed(2)}</td>
-        <td>${Number(item.taxRate).toFixed(0)}% (INR ${Number(item.taxAmount).toFixed(2)})</td>
-        <td><strong>INR ${Number(item.lineTotal).toFixed(2)}</strong></td>
+        <td>${Number(item.quantity || 0)}</td>
+        <td>INR ${Number(item.unitPrice || 0).toFixed(2)}</td>
+        <td>${Number(item.taxRate || 0).toFixed(0)}% (INR ${Number(item.taxAmount || 0).toFixed(2)})</td>
+        <td><strong>INR ${Number(item.lineTotal || 0).toFixed(2)}</strong></td>
       </tr>`;
     })
     .join('');
@@ -136,19 +249,19 @@ export async function sendOrderConfirmationEmail({
   pdfBuffer
 }) {
   const html = wrapMonochromeTemplate({
-    title: `Order Confirmed — ${order.orderNumber}`,
+    title: `Order Confirmed — ${escapeHtml(order.orderNumber)}`,
     subtitle: 'ORDER CONFIRMATION & PAYMENT RECEIPT',
     bodyHtml: `
-      <p>Hello <strong>${order.customerNameSnapshot}</strong>,</p>
-      <p>Thank you for your purchase. Full payment has been verified and your order <strong>${order.orderNumber}</strong> (Invoice <strong>${order.invoiceNumber}</strong>) is now confirmed.</p>
+      <p>Hello <strong>${escapeHtml(order.customerNameSnapshot || 'Customer')}</strong>,</p>
+      <p>Thank you for your purchase. Full payment has been verified and your order <strong>${escapeHtml(order.orderNumber)}</strong> (Invoice <strong>${escapeHtml(order.invoiceNumber)}</strong>) is now confirmed.</p>
       <table>
         <tbody>
-          <tr><th>Amount Paid</th><td><strong>INR ${Number(order.grandTotal).toFixed(2)} (${order.currency || 'INR'})</strong></td></tr>
-          <tr><th>Payment Status</th><td><strong>${order.paymentStatus || 'Paid'}</strong></td></tr>
-          <tr><th>Payment Transaction ID</th><td style="font-family:monospace;">${payment?.providerPaymentId || payment?.providerOrderId || 'Verified'}</td></tr>
-          <tr><th>Payment Method</th><td>${(payment?.provider || 'Online').toUpperCase()} (${payment?.paymentMethod || 'Online'})</td></tr>
+          <tr><th>Amount Paid</th><td><strong>INR ${Number(order.grandTotal).toFixed(2)} (${escapeHtml(order.currency || 'INR')})</strong></td></tr>
+          <tr><th>Payment Status</th><td><strong>${escapeHtml(order.paymentStatus || 'Paid')}</strong></td></tr>
+          <tr><th>Payment Transaction ID</th><td style="font-family:monospace;">${escapeHtml(payment?.providerPaymentId || payment?.providerOrderId || 'Verified')}</td></tr>
+          <tr><th>Payment Method</th><td>${escapeHtml((payment?.provider || 'Online').toUpperCase())} (${escapeHtml(payment?.paymentMethod || 'Online')})</td></tr>
           <tr><th>Order Timestamp</th><td>${new Date(order.confirmedAt || order.createdAt || Date.now()).toUTCString()}</td></tr>
-          <tr><th>Delivery Shop Address</th><td>${deliveryAddress}</td></tr>
+          <tr><th>Delivery Address</th><td>${escapeHtml(deliveryAddress || 'Registered Address')}</td></tr>
         </tbody>
       </table>
       ${buildItemsTableHtml(items)}
@@ -168,7 +281,8 @@ export async function sendOrderConfirmationEmail({
           {
             filename: `${order.orderNumber}-Order-Report.pdf`,
             content: pdfBuffer,
-            contentType: 'application/pdf'
+            contentType: 'application/pdf',
+            contentDisposition: 'attachment'
           }
         ]
       : []
@@ -287,7 +401,7 @@ export async function sendAdminNewOrderEmail({
         <tbody>
           <tr><th>Customer</th><td>${order.customerNameSnapshot} (${order.customerEmail})</td></tr>
           <tr><th>Verified Mobile</th><td>${customerMobile}</td></tr>
-          <tr><th>Shop Delivery Address</th><td>${deliveryAddress}</td></tr>
+          <tr><th>Delivery Address</th><td>${deliveryAddress}</td></tr>
           <tr><th>Grand Total Paid</th><td><strong>INR ${Number(order.grandTotal).toFixed(2)}</strong></td></tr>
         </tbody>
       </table>
@@ -374,15 +488,48 @@ export async function sendAdminLowStockEmail({ products }) {
   });
 }
 
+export async function sendVerificationOtpEmail({
+  userEmail,
+  userName = 'Customer',
+  otp,
+  purpose = 'registration'
+}) {
+  const purposeLabelMap = {
+    registration: 'Account Registration Verification',
+    google_onboarding: 'Google Profile Setup Verification',
+    mobile_update: 'Account Contact Verification',
+    login_2fa: 'Account Sign-In Verification'
+  };
+  const purposeLabel = purposeLabelMap[purpose] || 'Account Verification';
+
+  const html = wrapMonochromeTemplate({
+    title: 'Your Partbook Verification OTP',
+    subtitle: `EMAIL 2FA — ${purposeLabel.toUpperCase()}`,
+    bodyHtml: `
+      <p>Hello <strong>${escapeHtml(userName)}</strong>,</p>
+      <p>Use the 6-digit verification code below to complete your <strong>${escapeHtml(purposeLabel)}</strong> on Partbook. This code expires in <strong>5 minutes</strong> and allows at most 3 attempts.</p>
+      <div style="margin:20px 0;padding:16px;border:1px solid #000000;background:#F8F9FA;text-align:center;font-size:24px;font-weight:700;letter-spacing:0.35em;">
+        ${escapeHtml(otp)}
+      </div>
+      <p>Do not share this code with anyone. If you did not request this verification, you can safely ignore this email.</p>`
+  });
+
+  return sendMail({
+    to: userEmail,
+    subject: `[Partbook] Verification OTP: ${otp}`,
+    html
+  });
+}
+
 export async function sendPasswordResetOtpEmail({ userEmail, userName, otp }) {
   const html = wrapMonochromeTemplate({
     title: 'Password Reset Verification Code',
     subtitle: 'ACCOUNT SECURITY',
     bodyHtml: `
-      <p>Hello <strong>${userName}</strong>,</p>
+      <p>Hello <strong>${escapeHtml(userName)}</strong>,</p>
       <p>Use the 6-digit verification code below to reset your Partbook password. This code expires in <strong>5 minutes</strong> and allows at most 3 attempts.</p>
       <div style="margin:20px 0;padding:16px;border:1px solid #000000;background:#F8F9FA;text-align:center;font-size:24px;font-weight:700;letter-spacing:0.35em;">
-        ${otp}
+        ${escapeHtml(otp)}
       </div>
       <p>If you did not request a password reset, ignore this email and consider changing your password.</p>`
   });

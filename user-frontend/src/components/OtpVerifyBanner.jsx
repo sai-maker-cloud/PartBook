@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 
 export default function OtpVerifyBanner() {
   const { user, openAuthModal } = useAuth();
-  if (!user || (user.isVerified && user.shopAddress)) return null;
+  if (!user || (user.isVerified && (user.address || user.shopAddress))) return null;
 
   return (
     <div className="bg-black text-white border-b border-[#1A1A1A]">
@@ -13,8 +13,8 @@ export default function OtpVerifyBanner() {
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>
             {!user.isVerified
-              ? 'Your account requires 6-digit Mobile OTP 2FA verification before you can place orders.'
-              : 'Please complete your Shop Delivery Address before checkout.'}
+              ? 'Your account requires 6-digit Gmail OTP verification before you can place orders.'
+              : 'Please complete your Address before checkout.'}
           </span>
         </div>
         <button

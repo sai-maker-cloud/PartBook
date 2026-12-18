@@ -1,16 +1,14 @@
 import crypto from 'crypto';
-import twilio from 'twilio';
 import { env } from '../config/env.js';
 import { OTP_CONFIG } from '../config/constants.js';
 import { OtpVerification, User } from '../models/mysql/index.js';
 import {
   constantTimeEqualHex,
-  decryptPII,
   hashOtp,
   hmacBlindIndex,
-  maskMobile,
   normalizeMobile
 } from './cryptoService.js';
+import { sendVerificationOtpEmail } from './emailService.js';
 
 export function generateNumericOtp(length = OTP_CONFIG.LENGTH) {
   const min = 10 ** (length - 1);
@@ -18,69 +16,29 @@ export function generateNumericOtp(length = OTP_CONFIG.LENGTH) {
   return String(crypto.randomInt(min, max + 1));
 }
 
-async function dispatchSms(mobileNumber, message) {
-  const provider = env.sms.provider;
-
-  if (provider === 'twilio' && env.sms.twilioAccountSid && env.sms.twilioAuthToken) {
-    const client = twilio(env.sms.twilioAccountSid, env.sms.twilioAuthToken);
-    await client.messages.create({
-      body: message,
-      from: env.sms.twilioFromNumber,
-      to: mobileNumber
-    });
-    return { provider: 'twilio', delivered: true };
-  }
-
-  if (provider === 'msg91' && env.sms.msg91AuthKey && env.sms.msg91TemplateId) {
-    const res = await fetch('https://control.msg91.com/api/v5/flow/', {
-      method: 'POST',
-      headers: {
-        authkey: env.sms.msg91AuthKey,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({
-        template_id: env.sms.msg91TemplateId,
-        recipients: [{ mobiles: mobileNumber.replace('+', ''), var1: message }]
-      })
-    });
-    if (!res.ok) {
-      throw new Error(`MSG91 SMS error: ${res.status}`);
-    }
-    return { provider: 'msg91', delivered: true };
-  }
-
-  if (provider === 'fast2sms' && env.sms.fast2smsApiKey) {
-    const res = await fetch('https://www.fast2sms.com/dev/bulkV2', {
-      method: 'POST',
-      headers: {
-        authorization: env.sms.fast2smsApiKey,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({
-        route: 'q',
-        message,
-        numbers: mobileNumber.replace(/^\+91/, '')
-      })
-    });
-    if (!res.ok) {
-      throw new Error(`Fast2SMS error: ${res.status}`);
-    }
-    return { provider: 'fast2sms', delivered: true };
-  }
-
-  // Safe development/test gateway fallback
-  console.info(`[Partbook SMS Sandbox] To ${maskMobile(mobileNumber)} -> ${message}`);
-  return { provider: 'console', delivered: true };
+export function maskEmail(email) {
+  const raw = String(email || '').trim();
+  const atIdx = raw.indexOf('@');
+  if (atIdx <= 0) return '***';
+  const local = raw.slice(0, atIdx);
+  const domain = raw.slice(atIdx);
+  if (local.length <= 2) return `${local[0]}***${domain}`;
+  return `${local.slice(0, 2)}***${domain}`;
 }
 
-export async function issueMobileOtp({
+export async function issueEmailOtp({
   userId,
+  userEmail,
+  userName = 'Customer',
   mobileNumber = null,
-  purpose = 'registration',
-  skipSms = false
+  purpose = 'registration'
 }) {
+  if (!userEmail) {
+    throw new Error('User email address is required to send verification OTP');
+  }
+
   const normalized = mobileNumber ? normalizeMobile(mobileNumber) : '';
-  const mobileHash = normalized ? hmacBlindIndex(normalized) : hmacBlindIndex(`user:${userId}`);
+  const mobileHash = normalized ? hmacBlindIndex(normalized) : hmacBlindIndex(`email:${userId}`);
   const otp = generateNumericOtp(OTP_CONFIG.LENGTH);
   const otpHash = hashOtp(otp, userId, purpose);
   const expiresAt = new Date(Date.now() + OTP_CONFIG.EXPIRY_MINUTES * 60 * 1000);
@@ -107,26 +65,36 @@ export async function issueMobileOtp({
     maxAttempts: OTP_CONFIG.MAX_ATTEMPTS
   });
 
-  let provider = 'email';
-  if (!skipSms && normalized) {
-    const message = `Your Partbook verification OTP is ${otp}. Valid for ${OTP_CONFIG.EXPIRY_MINUTES} minutes. Do not share it with anyone.`;
-    const smsResult = await dispatchSms(normalized, message);
-    provider = smsResult.provider;
+  let deliveryMode = 'sandbox';
+  let emailSent = false;
+  let emailError = null;
+
+  try {
+    const info = await sendVerificationOtpEmail({ userEmail, userName, otp, purpose });
+    deliveryMode = info?.deliveryMode || 'sandbox';
+    emailSent = deliveryMode === 'smtp';
+  } catch (err) {
+    if (env.nodeEnv === 'production') {
+      throw err;
+    }
+    emailError = err.message;
+    deliveryMode = 'dev_fallback';
+    console.warn(`[Partbook Email OTP Warning] Could not send via Gmail (${err.message}). Dev preview OTP: ${otp}`);
   }
 
   return {
     otpId: record.id,
     expiresAt,
-    maskedMobile: normalized ? maskMobile(normalized) : null,
-    provider,
+    maskedEmail: maskEmail(userEmail),
+    provider: deliveryMode === 'smtp' ? 'gmail' : deliveryMode,
+    emailSent,
+    deliveryMode,
+    ...(emailError ? { emailError } : {}),
     ...(env.nodeEnv !== 'production' ? { devOtpPreview: otp } : {})
   };
 }
 
 export async function issuePasswordResetOtp({ user, sendEmailFn }) {
-  const mobileNumber = user.mobileEncrypted ? decryptPII(user.mobileEncrypted) : null;
-  const normalized = mobileNumber ? normalizeMobile(mobileNumber) : '';
-  const mobileHash = normalized ? hmacBlindIndex(normalized) : hmacBlindIndex(`user:${user.id}`);
   const otp = generateNumericOtp(OTP_CONFIG.LENGTH);
   const otpHash = hashOtp(otp, user.id, 'password_reset');
   const expiresAt = new Date(Date.now() + OTP_CONFIG.EXPIRY_MINUTES * 60 * 1000);
@@ -139,7 +107,7 @@ export async function issuePasswordResetOtp({ user, sendEmailFn }) {
   await OtpVerification.create({
     userId: user.id,
     purpose: 'password_reset',
-    mobileHash,
+    mobileHash: hmacBlindIndex(`email:${user.id}`),
     otpHash,
     expiresAt,
     attempts: 0,
@@ -147,10 +115,14 @@ export async function issuePasswordResetOtp({ user, sendEmailFn }) {
   });
 
   if (sendEmailFn) {
-    await sendEmailFn({ userEmail: user.email, userName: user.fullName, otp });
-  }
-  if (normalized) {
-    await dispatchSms(normalized, `Your Partbook password reset code is ${otp}. Valid for ${OTP_CONFIG.EXPIRY_MINUTES} minutes.`);
+    try {
+      await sendEmailFn({ userEmail: user.email, userName: user.fullName, otp });
+    } catch (err) {
+      if (env.nodeEnv === 'production') {
+        throw err;
+      }
+      console.warn(`[Partbook Password Reset Warning] Could not send via Gmail (${err.message}). Dev OTP: ${otp}`);
+    }
   }
 
   return {
@@ -158,7 +130,7 @@ export async function issuePasswordResetOtp({ user, sendEmailFn }) {
   };
 }
 
-export async function verifyMobileOtp({ userId, otp, purpose = 'registration' }) {
+export async function verifyEmailOtp({ userId, otp, purpose = 'registration' }) {
   const latest = await OtpVerification.findOne({
     where: {
       userId,
@@ -206,5 +178,5 @@ export async function verifyMobileOtp({ userId, otp, purpose = 'registration' })
     await User.update({ isVerified: true }, { where: { id: userId } });
   }
 
-  return { ok: true, status: 200, message: 'Verification completed successfully.' };
+  return { ok: true, status: 200, message: 'Email verification completed successfully.' };
 }

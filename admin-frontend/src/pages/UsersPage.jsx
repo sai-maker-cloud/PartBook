@@ -60,9 +60,9 @@ export default function UsersPage() {
   return (
     <div className="space-y-8">
       <div className="border-b border-[#E5E5E5] pb-4">
-        <h1 className="text-2xl font-bold tracking-tight">Users, Garages &amp; Admin RBAC</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Users &amp; Admin RBAC</h1>
         <p className="text-xs text-[#525252]">
-          Review verified B2B/retail accounts, suspend compromised accounts, and manage admin roles (`super_admin`).
+          Review verified customer accounts, suspend compromised accounts, and manage admin roles (`super_admin`).
         </p>
       </div>
 
@@ -74,9 +74,8 @@ export default function UsersPage() {
         <table className="w-full text-xs">
           <thead>
             <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
-              <th className="p-3">Customer / Shop</th>
+              <th className="p-3">Full Name</th>
               <th className="p-3">Email &amp; Mobile</th>
-              <th className="p-3">GSTIN</th>
               <th className="p-3">OTP Verified</th>
               <th className="p-3">Account</th>
               <th className="p-3 text-right">Action</th>
@@ -87,13 +86,11 @@ export default function UsersPage() {
               <tr key={u.id} className="border-b border-[#E5E5E5] last:border-b-0">
                 <td className="p-3">
                   <p className="font-semibold">{u.fullName}</p>
-                  {u.shopName && <p className="text-[#525252]">{u.shopName}</p>}
                 </td>
                 <td className="p-3">
                   <p>{u.email}</p>
                   <p className="text-[#525252] font-mono">{u.maskedMobile}</p>
                 </td>
-                <td className="p-3 font-mono">{u.gstin || '—'}</td>
                 <td className="p-3">
                   <span className="px-2 py-0.5 border border-black text-[10px] font-bold uppercase">
                     {u.isVerified ? 'Verified' : 'Pending'}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Car, Download, Plus, RefreshCw, RotateCcw, Trash2, Upload, XCircle } from 'lucide-react';
+import { Car, Download, Mail, Plus, RefreshCw, RotateCcw, Trash2, Upload, XCircle } from 'lucide-react';
 import { apiRequest, downloadPdfReport } from '../api/client';
 import Header from '../components/Header';
 import { useAuth } from '../context/AuthContext';
@@ -31,9 +31,7 @@ export default function DashboardPage() {
 
   const [profileForm, setProfileForm] = useState({
     fullName: '',
-    shopName: '',
-    shopAddress: '',
-    gstin: ''
+    address: ''
   });
   const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '' });
   const [vehicleForm, setVehicleForm] = useState({
@@ -45,7 +43,7 @@ export default function DashboardPage() {
   });
   const [addressForm, setAddressForm] = useState({
     label: '',
-    shopName: '',
+    recipientName: '',
     address: '',
     isDefault: false
   });
@@ -76,9 +74,7 @@ export default function DashboardPage() {
     if (user) {
       setProfileForm({
         fullName: user.fullName || '',
-        shopName: user.shopName || '',
-        shopAddress: user.shopAddress || '',
-        gstin: user.gstin || ''
+        address: user.address || user.shopAddress || ''
       });
       loadData();
     }
@@ -136,12 +132,22 @@ export default function DashboardPage() {
     }
   };
 
+  const handleResendOrderEmail = async (orderId) => {
+    setFeedback('');
+    try {
+      const res = await apiRequest(`/orders/${orderId}/resend-email`, { method: 'POST' });
+      setFeedback(res.message);
+    } catch (err) {
+      setFeedback(err.message);
+    }
+  };
+
   const handleProfileSave = async (e) => {
     e.preventDefault();
     setFeedback('');
     try {
       await updateProfile(profileForm);
-      setFeedback('Profile and Shop Delivery Address saved.');
+      setFeedback('Profile and Address saved.');
     } catch (err) {
       setFeedback(err.message);
     }
@@ -180,8 +186,8 @@ export default function DashboardPage() {
     setFeedback('');
     try {
       await apiRequest('/auth/addresses', { method: 'POST', body: addressForm });
-      setAddressForm({ label: '', shopName: '', address: '', isDefault: false });
-      setFeedback('Delivery address added.');
+      setAddressForm({ label: '', recipientName: '', address: '', isDefault: false });
+      setFeedback('Address added.');
       await loadData();
     } catch (err) {
       setFeedback(err.message);
@@ -193,7 +199,7 @@ export default function DashboardPage() {
       <div className="min-h-screen bg-white">
         <Header />
         <main className="max-w-lg mx-auto px-4 py-16 text-center space-y-4">
-          <h1 className="text-xl font-bold">Customer &amp; Garage Dashboard</h1>
+          <h1 className="text-xl font-bold">Customer Account Dashboard</h1>
           <p className="text-xs text-[#525252]">
             Sign in to track live orders, download Order Reports, save garage vehicles, and manage requests.
           </p>
@@ -212,7 +218,7 @@ export default function DashboardPage() {
       <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E5] pb-5 mb-6">
           <div>
-            <h1 className="text-2xl font-bold">{user.shopName || user.fullName}</h1>
+            <h1 className="text-2xl font-bold">{user.fullName}</h1>
             <p className="text-xs text-[#525252]">
               {user.email} &bull; {user.maskedMobile || 'Mobile not set'} &bull;{' '}
               {user.isVerified ? 'OTP Verified Account' : 'OTP Pending'}
@@ -282,6 +288,15 @@ export default function DashboardPage() {
                       >
                         <Download className="w-3.5 h-3.5" /> Order Report PDF
                       </button>
+                      {order.paymentStatus === 'Paid' && (
+                        <button
+                          type="button"
+                          onClick={() => handleResendOrderEmail(order.id)}
+                          className="pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
+                        >
+                          <Mail className="w-3.5 h-3.5" /> Email PDF
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleReorder(order.id)}
@@ -545,7 +560,7 @@ export default function DashboardPage() {
         {tab === 'profile' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <form onSubmit={handleProfileSave} className="lg:col-span-6 border border-[#E5E5E5] p-6 space-y-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider">Primary Account &amp; Shop Details</h2>
+              <h2 className="text-sm font-bold uppercase tracking-wider">Primary Account &amp; Address Details</h2>
               <div>
                 <label className="block text-xs font-semibold mb-1">Full Name</label>
                 <input
@@ -557,30 +572,12 @@ export default function DashboardPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Shop / Garage Name</label>
-                <input
-                  type="text"
-                  value={profileForm.shopName}
-                  onChange={(e) => setProfileForm({ ...profileForm, shopName: e.target.value })}
-                  className="pb-input"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Primary Shop Delivery Address</label>
+                <label className="block text-xs font-semibold mb-1">Address</label>
                 <textarea
                   rows={3}
                   required
-                  value={profileForm.shopAddress}
-                  onChange={(e) => setProfileForm({ ...profileForm, shopAddress: e.target.value })}
-                  className="pb-input"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">GSTIN (B2B Invoice)</label>
-                <input
-                  type="text"
-                  value={profileForm.gstin}
-                  onChange={(e) => setProfileForm({ ...profileForm, gstin: e.target.value })}
+                  value={profileForm.address}
+                  onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
                   className="pb-input"
                 />
               </div>
@@ -592,23 +589,23 @@ export default function DashboardPage() {
             <div className="lg:col-span-6 space-y-6">
               {/* Saved Multiple Delivery Addresses */}
               <div className="border border-[#E5E5E5] p-6 space-y-4">
-                <h2 className="text-sm font-bold uppercase tracking-wider">Saved Delivery Bays / Branches</h2>
+                <h2 className="text-sm font-bold uppercase tracking-wider">Saved Delivery Addresses</h2>
                 <form onSubmit={handleAddAddress} className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <input
                       type="text"
                       required
                       value={addressForm.label}
                       onChange={(e) => setAddressForm({ ...addressForm, label: e.target.value })}
                       className="pb-input"
-                      placeholder="Label (e.g. North Workshop)"
+                      placeholder="Label (e.g. Home, Work)"
                     />
                     <input
                       type="text"
-                      value={addressForm.shopName}
-                      onChange={(e) => setAddressForm({ ...addressForm, shopName: e.target.value })}
+                      value={addressForm.recipientName}
+                      onChange={(e) => setAddressForm({ ...addressForm, recipientName: e.target.value })}
                       className="pb-input"
-                      placeholder="Shop Name (Optional)"
+                      placeholder="Recipient Name (Optional)"
                     />
                   </div>
                   <textarea
@@ -626,7 +623,7 @@ export default function DashboardPage() {
                       onChange={(e) => setAddressForm({ ...addressForm, isDefault: e.target.checked })}
                       className="accent-black"
                     />
-                    <span>Set as primary shop address</span>
+                    <span>Set as primary address</span>
                   </label>
                   <button type="submit" className="pb-btn-secondary text-xs">
                     + Add Delivery Address

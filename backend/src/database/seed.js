@@ -226,15 +226,15 @@ async function seed() {
     const mobile = '+919876543210';
     const address = 'Plot 42, Industrial Auto Market, Sector 18, Gurugram, Haryana 122015';
     await User.create({
-      fullName: 'Apex Auto Garage',
+      fullName: 'Rajesh Sharma',
       email: userEmail,
       passwordHash,
       authProvider: 'local',
       mobileEncrypted: encryptPII(mobile),
       mobileHash: hmacBlindIndex(mobile),
-      shopName: 'Apex Auto Garage & Service Bay',
+      shopName: null,
       shopAddressEncrypted: encryptPII(address),
-      gstin: '06AABCA1234F1Z5',
+      gstin: null,
       isVerified: true,
       isActive: true
     });

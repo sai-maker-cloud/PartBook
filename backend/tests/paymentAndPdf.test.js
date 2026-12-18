@@ -1,12 +1,16 @@
 import crypto from 'crypto';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { Order, Payment, sequelize } from '../src/models/mysql/index.js';
+import { Order, OtpVerification, Payment, User, sequelize } from '../src/models/mysql/index.js';
 import { Product } from '../src/models/mongo/Product.js';
 import {
   confirmPaidOrderAndDeductStock,
   verifySandboxPayment
 } from '../src/controllers/paymentController.js';
-import { sendOrderConfirmationEmail } from '../src/services/emailService.js';
+import { encryptPII } from '../src/services/cryptoService.js';
+import * as emailService from '../src/services/emailService.js';
+import { sendOrderConfirmationEmail, sendVerificationOtpEmail } from '../src/services/emailService.js';
+import { dispatchConfirmedOrderNotifications } from '../src/services/orderNotificationService.js';
+import { issueEmailOtp, verifyEmailOtp } from '../src/services/otpService.js';
 import {
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature
@@ -75,9 +79,7 @@ describe('Payments & PDF Order Report Generation', () => {
         createdAt: new Date(),
         status: 'Confirmed',
         paymentStatus: 'Paid',
-        customerNameSnapshot: 'Apex Auto Garage',
-        shopNameSnapshot: 'Apex Auto Garage',
-        gstinSnapshot: '06AABCA1234F1Z5',
+        customerNameSnapshot: 'Rajesh Sharma',
         subtotal: 3450,
         taxTotal: 966,
         shippingFee: 0,
@@ -246,5 +248,138 @@ describe('Payments & PDF Order Report Generation', () => {
     expect(parsed.html).toContain('INR 1279.00');
     expect(parsed.attachments).toHaveLength(1);
     expect(parsed.attachments[0].filename).toBe('PB-20261217-TEST01-Order-Report.pdf');
+  });
+
+  it('dispatches confirmation email with generated PDF even when metadataSnapshot is JSON stringified', async () => {
+    const mailSpy = vi.spyOn(emailService, 'sendOrderConfirmationEmail');
+    const result = await dispatchConfirmedOrderNotifications({
+      order: {
+        id: 55,
+        orderNumber: 'PB-20261218-PDF01',
+        invoiceNumber: 'INV-PB-20261218-PDF01',
+        customerNameSnapshot: 'Rajesh <Shop> & Co',
+        customerEmail: 'rajesh@gmail.com',
+        customerMobileEncrypted: encryptPII('+919876543210'),
+        deliveryAddressEncrypted: encryptPII('42 MG Road, Gurugram'),
+        paymentStatus: 'Paid',
+        subtotal: 500,
+        taxTotal: 90,
+        shippingFee: 99,
+        grandTotal: 689,
+        currency: 'INR',
+        confirmedAt: new Date(),
+        items: [
+          {
+            productMongoId: '507f1f77bcf86cd799439011',
+            sku: 'PB-SPK-001',
+            partName: 'NGK Iridium Spark Plug',
+            oemNumber: '12290-RB0-J01',
+            quantity: 2,
+            unitPrice: 250,
+            taxRate: 18,
+            taxAmount: 90,
+            lineTotal: 590,
+            metadataSnapshot: JSON.stringify({
+              brand: 'NGK',
+              technicalSpecs: [{ key: 'Gap', value: '1.1mm' }],
+              compatibleVehicles: [{ make: 'Honda', model: 'City', yearFrom: 2016, yearTo: 2024 }]
+            })
+          }
+        ]
+      },
+      payment: {
+        provider: 'sandbox',
+        providerPaymentId: 'pay_sbx_123456',
+        paymentMethod: 'upi'
+      },
+      includeAdminAlerts: false
+    });
+
+    expect(result.mode).toBe('sandbox');
+    expect(result.pdfAttached).toBe(true);
+    expect(result.recipient).toBe('rajesh@gmail.com');
+    expect(mailSpy).toHaveBeenCalledTimes(1);
+    const callArg = mailSpy.mock.calls[0][0];
+    expect(Buffer.isBuffer(callArg.pdfBuffer)).toBe(true);
+    expect(callArg.pdfBuffer.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+  });
+
+  it('surfaces email delivery failure cleanly without swallowing SMTP rejection', async () => {
+    vi.spyOn(emailService, 'sendOrderConfirmationEmail').mockRejectedValueOnce(
+      new Error('Invalid login: 535-5.7.8 Username and Password not accepted')
+    );
+
+    const result = await dispatchConfirmedOrderNotifications({
+      order: {
+        id: 56,
+        orderNumber: 'PB-20261218-ERR01',
+        invoiceNumber: 'INV-PB-20261218-ERR01',
+        customerNameSnapshot: 'Rajesh Sharma',
+        customerEmail: 'rajesh@gmail.com',
+        customerMobileEncrypted: encryptPII('+919876543210'),
+        deliveryAddressEncrypted: encryptPII('42 MG Road, Gurugram'),
+        paymentStatus: 'Paid',
+        subtotal: 500,
+        taxTotal: 90,
+        shippingFee: 0,
+        grandTotal: 590,
+        currency: 'INR',
+        items: []
+      },
+      includeAdminAlerts: false
+    });
+
+    expect(result.sent).toBe(false);
+    expect(result.mode).toBe('failed');
+    expect(result.pdfAttached).toBe(true);
+    expect(result.error).toContain('535-5.7.8');
+  });
+
+  it('issues and verifies 6-digit verification OTP via Gmail Email OTP service', async () => {
+    const mailSpy = vi.spyOn(emailService, 'sendVerificationOtpEmail');
+    vi.spyOn(OtpVerification, 'update').mockResolvedValueOnce([0]);
+    let savedRecord = null;
+    vi.spyOn(OtpVerification, 'create').mockImplementationOnce(async (payload) => {
+      savedRecord = {
+        id: 77,
+        ...payload,
+        update: vi.fn(async () => {})
+      };
+      return savedRecord;
+    });
+
+    const issued = await issueEmailOtp({
+      userId: 91,
+      userEmail: 'rajesh@gmail.com',
+      userName: 'Rajesh Sharma',
+      mobileNumber: '+919876543210',
+      purpose: 'registration'
+    });
+
+    expect(issued.maskedEmail).toBe('ra***@gmail.com');
+    expect(issued.devOtpPreview).toMatch(/^\d{6}$/);
+    expect(mailSpy).toHaveBeenCalledTimes(1);
+
+    const directMail = await sendVerificationOtpEmail({
+      userEmail: 'rajesh@gmail.com',
+      userName: 'Rajesh Sharma',
+      otp: issued.devOtpPreview,
+      purpose: 'registration'
+    });
+    const parsed = JSON.parse(directMail.message);
+    expect(parsed.to[0].address).toBe('rajesh@gmail.com');
+    expect(parsed.subject).toContain(issued.devOtpPreview);
+    expect(parsed.html).toContain(issued.devOtpPreview);
+
+    vi.spyOn(OtpVerification, 'findOne').mockResolvedValueOnce(savedRecord);
+    const userUpdateSpy = vi.spyOn(User, 'update').mockResolvedValueOnce([1]);
+
+    const verified = await verifyEmailOtp({
+      userId: 91,
+      otp: issued.devOtpPreview,
+      purpose: 'registration'
+    });
+    expect(verified.ok).toBe(true);
+    expect(userUpdateSpy).toHaveBeenCalledWith({ isVerified: true }, { where: { id: 91 } });
   });
 });

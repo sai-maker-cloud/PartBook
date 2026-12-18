@@ -8,6 +8,7 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 const isProd = process.env.NODE_ENV === 'production';
+const isTest = process.env.NODE_ENV === 'test';
 
 function getRequired(name, fallback) {
   const val = process.env[name];
@@ -55,6 +56,16 @@ const parsedMysqlUrl = (() => {
 })();
 
 const mysqlUrlDb = parsedMysqlUrl?.pathname?.replace(/^\//, '') || '';
+
+const rawGmailUser = (process.env.GMAIL_USER || '').trim();
+const rawGmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+const rawAdminNotificationEmail = (process.env.ADMIN_NOTIFICATION_EMAIL || '').trim();
+const isPlaceholderGmailUser =
+  !rawGmailUser ||
+  rawGmailUser === 'your-store-email@gmail.com' ||
+  rawGmailUser.endsWith('.example.com');
+const isPlaceholderGmailPass =
+  !rawGmailAppPassword || rawGmailAppPassword.includes('your-16-char');
 
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -149,20 +160,17 @@ export const env = {
     clientId: process.env.GOOGLE_CLIENT_ID || ''
   },
 
-  sms: {
-    provider: process.env.SMS_PROVIDER || 'console',
-    twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
-    twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
-    twilioFromNumber: process.env.TWILIO_FROM_NUMBER || '',
-    msg91AuthKey: process.env.MSG91_AUTH_KEY || '',
-    msg91TemplateId: process.env.MSG91_TEMPLATE_ID || '',
-    fast2smsApiKey: process.env.FAST2SMS_API_KEY || ''
-  },
-
   email: {
-    gmailUser: process.env.GMAIL_USER || '',
-    gmailAppPassword: process.env.GMAIL_APP_PASSWORD || '',
-    adminNotificationEmail: process.env.ADMIN_NOTIFICATION_EMAIL || 'admin@partbook.example.com'
+    gmailUser: isTest || isPlaceholderGmailUser ? '' : rawGmailUser,
+    gmailAppPassword: isTest || isPlaceholderGmailPass ? '' : rawGmailAppPassword,
+    adminNotificationEmail:
+      isTest
+        ? 'admin@partbook.example.com'
+        : rawAdminNotificationEmail && !rawAdminNotificationEmail.endsWith('.example.com')
+          ? rawAdminNotificationEmail
+          : isPlaceholderGmailUser
+            ? 'admin@partbook.example.com'
+            : rawGmailUser
   },
 
   media: {

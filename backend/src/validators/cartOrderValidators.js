@@ -19,6 +19,7 @@ export const initiatePaymentOrderSchema = z
   .object({
     provider: z.enum(['razorpay', 'stripe', 'sandbox']).default('razorpay'),
     deliveryAddress: z.string().trim().min(8).max(600).optional(),
+    recipientName: z.string().trim().max(200).optional(),
     shopName: z.string().trim().max(200).optional(),
     notes: z.string().trim().max(500).optional(),
     directItem: z

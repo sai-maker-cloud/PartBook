@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createApp } from '../src/app.js';
 import { Admin, User } from '../src/models/mysql/index.js';
 import { signAdminAccessToken, signUserAccessToken } from '../src/services/tokenService.js';
+import { completeOnboardingSchema, registerSchema } from '../src/validators/authValidators.js';
 
 describe('API Gateway Security, Validation & Portal Isolation', () => {
   const app = createApp();
@@ -43,12 +44,28 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
       email: 'not-an-email',
       password: '123',
       mobileNumber: 'bad',
-      shopAddress: 'short'
+      address: 'short'
     });
 
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('Validation failed');
     expect(res.body.errors.length).toBeGreaterThanOrEqual(4);
+
+    const validReg = registerSchema.safeParse({
+      fullName: 'Rajesh Sharma',
+      email: 'rajesh@gmail.com',
+      password: 'Password123',
+      mobileNumber: '+919876543210',
+      address: '24 MG Road, Sector 14, Gurugram 122001'
+    });
+    expect(validReg.success).toBe(true);
+
+    const validOnboarding = completeOnboardingSchema.safeParse({
+      fullName: 'Rajesh Sharma',
+      mobileNumber: '+919876543210',
+      address: '24 MG Road, Sector 14, Gurugram 122001'
+    });
+    expect(validOnboarding.success).toBe(true);
   });
 
   it('blocks unauthorized CORS origins', async () => {

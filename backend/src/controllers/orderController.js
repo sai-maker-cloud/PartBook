@@ -6,6 +6,7 @@ import { decryptPII } from '../services/cryptoService.js';
 import { sendOrderCompletedEmail, sendOrderShippedEmail } from '../services/emailService.js';
 import { rollbackOrderStock } from '../services/inventoryService.js';
 import { issueGatewayRefund } from '../services/paymentService.js';
+import { dispatchConfirmedOrderNotifications } from '../services/orderNotificationService.js';
 import { generateOrderReportPdf } from '../services/pdfService.js';
 
 function formatOrderForClient(order) {
@@ -96,6 +97,48 @@ export async function downloadMyOrderReportPdf(req, res, next) {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
     return streamOrderPdfResponse(order, res);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resendMyOrderConfirmationEmail(req, res, next) {
+  try {
+    const order = await Order.findOne({
+      where: { id: req.params.id, userId: req.user.id },
+      include: [
+        { model: OrderItem, as: 'items' },
+        { model: Payment, as: 'payments' }
+      ]
+    });
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    if (order.paymentStatus !== 'Paid') {
+      return res.status(400).json({
+        success: false,
+        message: 'Confirmation email with PDF is only available after payment is confirmed.'
+      });
+    }
+
+    const payment = order.payments?.find((p) => p.status === 'captured') || order.payments?.[0] || null;
+    const emailDelivery = await dispatchConfirmedOrderNotifications({
+      order,
+      payment,
+      includeAdminAlerts: false
+    });
+
+    return res.json({
+      success: emailDelivery.mode !== 'failed',
+      message:
+        emailDelivery.mode === 'smtp'
+          ? `Confirmation email with Order Report PDF sent to ${emailDelivery.recipient}.`
+          : emailDelivery.mode === 'sandbox'
+            ? 'Email processed in sandbox mode (configure GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env for real Gmail delivery).'
+            : emailDelivery.error || 'Failed to send confirmation email.',
+      emailDelivery
+    });
   } catch (err) {
     next(err);
   }
@@ -333,23 +376,29 @@ export async function adminUpdateOrderStatus(req, res, next) {
 
     // Automated Gmail updates on Shipped or Completed
     if (status === 'Shipped') {
-      sendOrderShippedEmail({ userEmail: order.customerEmail, order }).catch((err) =>
-        console.error('Shipped email error:', err.message)
-      );
+      try {
+        await sendOrderShippedEmail({ userEmail: order.customerEmail, order });
+      } catch (err) {
+        console.error('Shipped email error:', err.message);
+      }
     } else if (status === 'Completed') {
-      const pdfBuffer = await generateOrderReportPdf({
-        order,
-        items: order.items,
-        payment: order.payments?.[0] || null,
-        customerMobile: decryptPII(order.customerMobileEncrypted),
-        deliveryAddress: decryptPII(order.deliveryAddressEncrypted)
-      });
-      sendOrderCompletedEmail({
-        userEmail: order.customerEmail,
-        order,
-        items: order.items,
-        pdfBuffer
-      }).catch((err) => console.error('Completed email error:', err.message));
+      try {
+        const pdfBuffer = await generateOrderReportPdf({
+          order,
+          items: order.items || [],
+          payment: order.payments?.[0] || null,
+          customerMobile: decryptPII(order.customerMobileEncrypted),
+          deliveryAddress: decryptPII(order.deliveryAddressEncrypted)
+        });
+        await sendOrderCompletedEmail({
+          userEmail: order.customerEmail,
+          order,
+          items: order.items || [],
+          pdfBuffer
+        });
+      } catch (err) {
+        console.error('Completed email/PDF error:', err.message);
+      }
     }
 
     return res.json({
@@ -376,7 +425,6 @@ export async function adminExportOrdersCsv(req, res, next) {
       'DateISO',
       'CustomerName',
       'CustomerEmail',
-      'GSTIN',
       'OrderStatus',
       'PaymentStatus',
       'Subtotal',
@@ -391,7 +439,6 @@ export async function adminExportOrdersCsv(req, res, next) {
         new Date(o.createdAt).toISOString(),
         o.customerNameSnapshot,
         o.customerEmail,
-        o.gstinSnapshot || '',
         o.status,
         o.paymentStatus,
         Number(o.subtotal).toFixed(2),

@@ -30,15 +30,12 @@ export default function AuthModal() {
     email: '',
     password: '',
     mobileNumber: '+91',
-    shopName: '',
-    shopAddress: '',
-    gstin: ''
+    address: ''
   });
   const [onboardForm, setOnboardForm] = useState({
+    fullName: '',
     mobileNumber: '+91',
-    shopName: '',
-    shopAddress: '',
-    gstin: ''
+    address: ''
   });
   const [otpCode, setOtpCode] = useState('');
   const [otpPurpose, setOtpPurpose] = useState('registration');
@@ -52,7 +49,13 @@ export default function AuthModal() {
       return;
     }
     if (user && !user.isVerified) {
-      setStep(user.authProvider === 'google' && !user.shopAddress ? 'google_onboarding' : 'otp');
+      const userAddress = user.address || user.shopAddress || '';
+      setOnboardForm((prev) => ({
+        ...prev,
+        fullName: user.fullName || prev.fullName,
+        address: userAddress || prev.address
+      }));
+      setStep(user.authProvider === 'google' && !userAddress ? 'google_onboarding' : 'otp');
     } else {
       setStep('auth');
     }
@@ -78,7 +81,16 @@ export default function AuthModal() {
           try {
             const res = await googleLogin(response.credential);
             if (res.user.needsOnboarding) {
-              setStep('google_onboarding');
+              setOnboardForm((prev) => ({
+                ...prev,
+                fullName: res.user.fullName || prev.fullName,
+                address: res.user.address || res.user.shopAddress || prev.address
+              }));
+              setStep(
+                res.user.authProvider === 'google' && !(res.user.address || res.user.shopAddress)
+                  ? 'google_onboarding'
+                  : 'otp'
+              );
             } else {
               closeAuthModal();
             }
@@ -142,7 +154,13 @@ export default function AuthModal() {
       const res = await register(regForm);
       setOtpPurpose('registration');
       setDevOtp(res.otp?.devOtpPreview || '');
-      setInfo(`6-digit OTP sent to ${res.otp?.maskedMobile || 'your mobile'}`);
+      if (res.otp?.emailSent) {
+        setInfo(`6-digit OTP sent via Gmail to ${res.otp?.maskedEmail || 'your email'}.`);
+      } else if (res.otp?.emailError) {
+        setInfo(`Gmail delivery warning (${res.otp.emailError}). Use the Development OTP Preview below.`);
+      } else {
+        setInfo(`6-digit OTP generated for ${res.otp?.maskedEmail || 'your email'}.`);
+      }
       setStep('otp');
     } catch (err) {
       setError(err.message);
@@ -159,7 +177,13 @@ export default function AuthModal() {
       const res = await completeOnboarding(onboardForm);
       setOtpPurpose('google_onboarding');
       setDevOtp(res.otp?.devOtpPreview || '');
-      setInfo(`6-digit OTP sent to ${res.otp?.maskedMobile || 'your mobile'}`);
+      if (res.otp?.emailSent) {
+        setInfo(`6-digit OTP sent via Gmail to ${res.otp?.maskedEmail || 'your email'}.`);
+      } else if (res.otp?.emailError) {
+        setInfo(`Gmail delivery warning (${res.otp.emailError}). Use the Development OTP Preview below.`);
+      } else {
+        setInfo(`6-digit OTP generated for ${res.otp?.maskedEmail || 'your email'}.`);
+      }
       setStep('otp');
     } catch (err) {
       setError(err.message);
@@ -245,15 +269,15 @@ export default function AuthModal() {
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider">
               {step === 'otp'
-                ? 'Mobile OTP 2FA Verification'
+                ? 'Gmail OTP 2FA Verification'
                 : step === 'google_onboarding'
-                  ? 'Complete Shop & Mobile Setup'
+                  ? 'Complete Profile & Email OTP Setup'
                   : step === 'forgot' || step === 'reset_confirm'
                     ? 'Password Recovery'
                     : 'Partbook Account'}
             </h2>
             <p className="text-[11px] text-[#A3A3A3]">
-              Verified Auto Shops &amp; Vehicle Owners
+              Automobile Parts Storefront Account
             </p>
           </div>
           <button type="button" onClick={closeAuthModal} className="text-white hover:text-[#A3A3A3]">
@@ -306,7 +330,7 @@ export default function AuthModal() {
                       value={loginForm.email}
                       onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
                       className="pb-input"
-                      placeholder="garage@gmail.com"
+                      placeholder="name@gmail.com"
                     />
                   </div>
                   <div>
@@ -357,10 +381,10 @@ export default function AuthModal() {
                       value={regForm.email}
                       onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
                       className="pb-input"
-                      placeholder="rajesh.motors@gmail.com"
+                      placeholder="rajesh.sharma@gmail.com"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="block text-xs font-semibold mb-1">Mobile Number *</label>
                       <input
@@ -385,43 +409,19 @@ export default function AuthModal() {
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Shop / Garage Name</label>
-                      <input
-                        type="text"
-                        value={regForm.shopName}
-                        onChange={(e) => setRegForm({ ...regForm, shopName: e.target.value })}
-                        className="pb-input"
-                        placeholder="Optional for owners"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">GSTIN (B2B)</label>
-                      <input
-                        type="text"
-                        value={regForm.gstin}
-                        onChange={(e) => setRegForm({ ...regForm, gstin: e.target.value })}
-                        className="pb-input"
-                        placeholder="Optional"
-                      />
-                    </div>
-                  </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">
-                      Shop / Delivery Address *
-                    </label>
+                    <label className="block text-xs font-semibold mb-1">Address *</label>
                     <textarea
                       required
                       rows={2}
-                      value={regForm.shopAddress}
-                      onChange={(e) => setRegForm({ ...regForm, shopAddress: e.target.value })}
+                      value={regForm.address}
+                      onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}
                       className="pb-input"
-                      placeholder="Full workshop or delivery street address, city, PIN"
+                      placeholder="Full street address, house/flat no., city, PIN"
                     />
                   </div>
                   <button type="submit" disabled={busy} className="w-full pb-btn-primary">
-                    {busy ? 'Creating Account & Sending OTP...' : 'Register & Send Mobile OTP'}
+                    {busy ? 'Creating Account & Sending OTP...' : 'Register & Send Email OTP'}
                   </button>
                 </form>
               )}
@@ -445,8 +445,19 @@ export default function AuthModal() {
           {step === 'google_onboarding' && (
             <form onSubmit={handleGoogleOnboarding} className="space-y-3.5">
               <p className="text-xs text-[#525252]">
-                First-time Google users must verify a mobile number via 6-digit OTP and save a Shop Delivery Address before placing orders.
+                First-time Google users must verify via 6-digit Gmail OTP and save your Phone Number &amp; Address before placing orders.
               </p>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={onboardForm.fullName}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, fullName: e.target.value })}
+                  className="pb-input"
+                  placeholder="Enter your full name"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">Mobile Number *</label>
                 <input
@@ -458,26 +469,18 @@ export default function AuthModal() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Shop / Garage Name</label>
-                <input
-                  type="text"
-                  value={onboardForm.shopName}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, shopName: e.target.value })}
-                  className="pb-input"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Shop Delivery Address *</label>
+                <label className="block text-xs font-semibold mb-1">Address *</label>
                 <textarea
                   required
                   rows={2}
-                  value={onboardForm.shopAddress}
-                  onChange={(e) => setOnboardForm({ ...onboardForm, shopAddress: e.target.value })}
+                  value={onboardForm.address}
+                  onChange={(e) => setOnboardForm({ ...onboardForm, address: e.target.value })}
                   className="pb-input"
+                  placeholder="Full street address, house/flat no., city, PIN"
                 />
               </div>
               <button type="submit" disabled={busy} className="w-full pb-btn-primary">
-                {busy ? 'Saving & Sending OTP...' : 'Save Address & Send 6-Digit OTP'}
+                {busy ? 'Saving & Sending OTP...' : 'Save Details & Send Email OTP'}
               </button>
             </form>
           )}
@@ -487,7 +490,7 @@ export default function AuthModal() {
               <div className="flex items-start gap-2.5 p-3 border border-[#E5E5E5] bg-[#F8F9FA] text-xs">
                 <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
-                  Enter the 6-digit OTP sent to your mobile number. Valid for 5 minutes (maximum 3 attempts).
+                  Enter the 6-digit OTP sent to your registered Gmail address. Valid for 5 minutes (maximum 3 attempts).
                 </div>
               </div>
 
@@ -512,7 +515,7 @@ export default function AuthModal() {
               </div>
 
               <button type="submit" disabled={busy || otpCode.length !== 6} className="w-full pb-btn-primary">
-                {busy ? 'Verifying...' : 'Verify Mobile Number'}
+                {busy ? 'Verifying...' : 'Verify Email OTP'}
               </button>
 
               <button
@@ -521,7 +524,7 @@ export default function AuthModal() {
                 onClick={handleResend}
                 className="w-full pb-btn-secondary text-xs"
               >
-                Resend 6-Digit OTP
+                Resend 6-Digit Email OTP
               </button>
             </form>
           )}
@@ -529,7 +532,7 @@ export default function AuthModal() {
           {step === 'forgot' && (
             <form onSubmit={handleForgotPassword} className="space-y-4">
               <p className="text-xs text-[#525252]">
-                Enter your registered email address. We will send a 6-digit reset code to your email and verified mobile.
+                Enter your registered email address. We will send a 6-digit reset code to your Gmail.
               </p>
               <div>
                 <label className="block text-xs font-semibold mb-1">Registered Email *</label>
@@ -539,7 +542,7 @@ export default function AuthModal() {
                   value={resetForm.email}
                   onChange={(e) => setResetForm({ ...resetForm, email: e.target.value })}
                   className="pb-input"
-                  placeholder="garage@gmail.com"
+                  placeholder="name@gmail.com"
                 />
               </div>
               <button type="submit" disabled={busy} className="w-full pb-btn-primary">

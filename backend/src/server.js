@@ -6,6 +6,7 @@ import { connectMongoDB } from './config/mongodb.js';
 import { connectMySQL } from './config/mysql.js';
 import { sequelize } from './models/mysql/index.js';
 import { createApp } from './app.js';
+import { verifyEmailTransport } from './services/emailService.js';
 
 async function startServer() {
   await connectMySQL();
@@ -35,6 +36,7 @@ async function startServer() {
   const server = http.createServer(app);
   server.listen(env.port, () => {
     console.log(`[Partbook] HTTP API listening on port ${env.port} (${env.nodeEnv})`);
+    verifyEmailTransport().catch(() => {});
   });
   return server;
 }
