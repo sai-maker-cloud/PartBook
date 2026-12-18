@@ -60,8 +60,8 @@ export default function PartRequestsPage() {
 
       <div className="space-y-4">
         {requests.map((req) => (
-          <div key={req._id} className="border border-[#E5E5E5] p-5 flex flex-wrap justify-between gap-4 text-xs">
-            <div className="space-y-1 max-w-2xl">
+          <div key={req._id} className="border border-[#E5E5E5] p-4 sm:p-5 flex flex-col sm:flex-row sm:justify-between gap-4 text-xs">
+            <div className="space-y-1 max-w-2xl min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-mono font-bold">{req.requestNumber}</span>
                 <span className="px-2 py-0.5 border border-black font-bold uppercase text-[10px]">
@@ -89,7 +89,7 @@ export default function PartRequestsPage() {
               )}
             </div>
 
-            <div className="flex flex-col items-end justify-between">
+            <div className="flex flex-col items-start sm:items-end justify-between shrink-0">
               <button type="button" onClick={() => openEditor(req)} className="pb-btn-primary">
                 Update Status &amp; Notify
               </button>

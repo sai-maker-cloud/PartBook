@@ -29,7 +29,7 @@ export async function ensureCsrfToken() {
 }
 
 export async function apiRequest(path, options = {}) {
-  const { method = 'GET', body, isFormData = false, retryOnAuth = true } = options;
+  const { method = 'GET', body, isFormData = false, retryOnAuth = true, signal } = options;
   const headers = {};
   const token = getAccessToken();
 
@@ -48,6 +48,7 @@ export async function apiRequest(path, options = {}) {
     method,
     headers,
     credentials: 'include',
+    signal,
     body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined
   });
 

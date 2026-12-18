@@ -410,7 +410,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
               </button>
             </div>
             {technicalSpecs.map((spec, idx) => (
-              <div key={idx} className="flex gap-2">
+              <div key={idx} className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   placeholder="Key (e.g. Dimensions)"
@@ -436,7 +436,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
                 <button
                   type="button"
                   onClick={() => setTechnicalSpecs(technicalSpecs.filter((_, i) => i !== idx))}
-                  className="p-2 border border-[#E5E5E5] hover:border-black"
+                  className="p-2 border border-[#E5E5E5] hover:border-black self-end sm:self-auto shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -462,7 +462,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
               </button>
             </div>
             {compatibleVehicles.map((v, idx) => (
-              <div key={idx} className="grid grid-cols-5 gap-2">
+              <div key={idx} className="grid grid-cols-2 sm:grid-cols-5 gap-2 border-b sm:border-b-0 border-[#F0F0F0] pb-2.5 sm:pb-0 last:border-b-0 last:pb-0">
                 <input
                   type="text"
                   placeholder="Make"
@@ -507,7 +507,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
                   }}
                   className="pb-input"
                 />
-                <div className="flex gap-1">
+                <div className="col-span-2 sm:col-span-1 flex gap-1">
                   <input
                     type="text"
                     placeholder="Engine"

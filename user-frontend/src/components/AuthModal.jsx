@@ -60,14 +60,16 @@ export default function AuthModal() {
 
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (
-      authModalOpen &&
-      step === 'auth' &&
-      clientId &&
-      !clientId.includes('your-google-client-id') &&
-      window.google?.accounts?.id &&
-      googleBtnRef.current
-    ) {
+    if (!authModalOpen || step !== 'auth' || !clientId || clientId.includes('your-google-client-id')) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const renderGoogleButton = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) {
+        return false;
+      }
+      googleBtnRef.current.innerHTML = '';
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: async (response) => {
@@ -92,8 +94,25 @@ export default function AuthModal() {
         size: 'large',
         width: 340
       });
+      return true;
+    };
+
+    if (!renderGoogleButton()) {
+      const interval = setInterval(() => {
+        if (renderGoogleButton()) {
+          clearInterval(interval);
+        }
+      }, 200);
+      return () => {
+        cancelled = true;
+        clearInterval(interval);
+      };
     }
-  }, [authModalOpen, step, googleLogin, closeAuthModal]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authModalOpen, step, authModalTab, googleLogin, closeAuthModal]);
 
   if (!authModalOpen) return null;
 

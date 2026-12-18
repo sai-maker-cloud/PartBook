@@ -65,26 +65,26 @@ export default function ProductCard({ product }) {
         </div>
       </Link>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+      <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-2.5 sm:gap-3">
         <div>
-          <div className="flex items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-[#525252] mb-1">
-            <span className="font-semibold text-black">{product.brand}</span>
-            <span className="truncate">SKU: {product.sku}</span>
+          <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] uppercase tracking-wider text-[#525252] mb-1">
+            <span className="font-semibold text-black truncate">{product.brand}</span>
+            <span className="truncate hidden sm:inline">SKU: {product.sku}</span>
           </div>
 
           <Link
             to={`/parts/${product._id}`}
-            className="block text-sm font-semibold text-black leading-snug hover:underline line-clamp-2"
+            className="block text-xs sm:text-sm font-semibold text-black leading-snug hover:underline line-clamp-2"
           >
             {product.name}
           </Link>
 
-          <p className="text-[11px] text-[#525252] mt-1">
+          <p className="text-[10px] sm:text-[11px] text-[#525252] mt-1 truncate">
             OEM: <span className="font-mono">{product.oemNumber}</span>
           </p>
 
           {product.compatibleVehicles?.length > 0 && (
-            <p className="text-[11px] text-[#525252] mt-1 truncate">
+            <p className="text-[10px] sm:text-[11px] text-[#525252] mt-1 truncate">
               Fits: {product.compatibleVehicles[0].make} {product.compatibleVehicles[0].model} (
               {product.compatibleVehicles[0].yearFrom}-{product.compatibleVehicles[0].yearTo})
             </p>
@@ -92,16 +92,16 @@ export default function ProductCard({ product }) {
         </div>
 
         <div className="pt-2 border-t border-[#E5E5E5]">
-          <div className="flex items-baseline justify-between mb-2.5">
+          <div className="flex items-baseline justify-between mb-2">
             <div>
-              <span className="text-lg font-bold text-black">
+              <span className="text-base sm:text-lg font-bold text-black">
                 &#8377;{Number(product.price).toLocaleString('en-IN')}
               </span>
-              <span className="ml-1.5 text-[10px] text-[#525252]">
+              <span className="ml-1 text-[10px] text-[#525252] hidden sm:inline">
                 +{product.effectiveTaxRate ?? 18}% GST
               </span>
             </div>
-            <span className="text-[11px] text-[#525252]">{product.stock} left</span>
+            <span className="text-[10px] sm:text-[11px] text-[#525252]">{product.stock} left</span>
           </div>
 
           {errorMsg && <p className="text-[11px] text-black bg-[#F8F9FA] border border-black px-2 py-1 mb-2">{errorMsg}</p>}
@@ -110,7 +110,7 @@ export default function ProductCard({ product }) {
             type="button"
             disabled={product.stock <= 0 || adding}
             onClick={handleQuickAdd}
-            className="w-full pb-btn-primary py-2 text-xs gap-1.5"
+            className="w-full pb-btn-primary py-2 text-[11px] sm:text-xs gap-1.5 px-2"
           >
             {addedFeedback ? (
               <>

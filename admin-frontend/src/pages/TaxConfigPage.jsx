@@ -79,8 +79,8 @@ export default function TaxConfigPage() {
         </button>
       </form>
 
-      <div className="border border-[#E5E5E5]">
-        <table className="w-full text-xs">
+      <div className="border border-[#E5E5E5] overflow-x-auto">
+        <table className="w-full text-xs min-w-[420px]">
           <thead>
             <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
               <th className="p-3">Category</th>

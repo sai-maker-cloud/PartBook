@@ -302,71 +302,75 @@ export default function CartCheckoutPage() {
                 </div>
                 <div className="divide-y divide-[#E5E5E5]">
                   {displayItems.map((item) => (
-                    <div key={item.productId} className="p-4 flex items-center gap-4">
-                      <img
-                        src={
-                          item.image ||
-                          'https://placehold.co/120x120/F8F9FA/1A1A1A?text=PARTBOOK'
-                        }
-                        alt={item.partName}
-                        className="w-16 h-16 object-cover border border-[#E5E5E5] bg-[#F8F9FA]"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <Link
-                          to={`/parts/${item.productId}`}
-                          className="text-sm font-semibold hover:underline block truncate"
-                        >
-                          {item.partName}
-                        </Link>
-                        <p className="text-xs text-[#525252]">
-                          SKU: {item.sku} &bull; Unit: &#8377;{item.unitPrice.toFixed(2)} &bull; GST:{' '}
-                          {item.taxRate}%
-                        </p>
-                        {item.exceedsStock && (
-                          <p className="text-[11px] font-semibold text-black mt-1">
-                            Warning: Only {item.stockAvailable} available in stock
+                    <div key={item.productId} className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        <img
+                          src={
+                            item.image ||
+                            'https://placehold.co/120x120/F8F9FA/1A1A1A?text=PARTBOOK'
+                          }
+                          alt={item.partName}
+                          className="w-16 h-16 object-cover border border-[#E5E5E5] bg-[#F8F9FA] shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <Link
+                            to={`/parts/${item.productId}`}
+                            className="text-sm font-semibold hover:underline block truncate"
+                          >
+                            {item.partName}
+                          </Link>
+                          <p className="text-xs text-[#525252]">
+                            SKU: {item.sku} &bull; Unit: &#8377;{item.unitPrice.toFixed(2)} &bull; GST:{' '}
+                            {item.taxRate}%
                           </p>
-                        )}
+                          {item.exceedsStock && (
+                            <p className="text-[11px] font-semibold text-black mt-1">
+                              Warning: Only {item.stockAvailable} available in stock
+                            </p>
+                          )}
+                        </div>
                       </div>
 
-                      {!directItem && (
-                        <div className="flex items-center gap-2">
-                          <div className="flex items-center border border-[#E5E5E5]">
+                      <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#E5E5E5]">
+                        {!directItem && (
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center border border-[#E5E5E5]">
+                              <button
+                                type="button"
+                                onClick={() => updateItemQuantity(item.productId, item.quantity - 1)}
+                                className="w-8 h-8 text-xs font-bold"
+                              >
+                                -
+                              </button>
+                              <span className="w-8 text-center text-xs font-semibold">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={item.quantity >= item.stockAvailable}
+                                onClick={() => updateItemQuantity(item.productId, item.quantity + 1)}
+                                className="w-8 h-8 text-xs font-bold disabled:opacity-40"
+                              >
+                                +
+                              </button>
+                            </div>
                             <button
                               type="button"
-                              onClick={() => updateItemQuantity(item.productId, item.quantity - 1)}
-                              className="w-7 h-7 text-xs font-bold"
+                              onClick={() => removeItem(item.productId)}
+                              className="p-2 text-[#525252] hover:text-black"
+                              aria-label="Remove item"
                             >
-                              -
-                            </button>
-                            <span className="w-8 text-center text-xs font-semibold">
-                              {item.quantity}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={item.quantity >= item.stockAvailable}
-                              onClick={() => updateItemQuantity(item.productId, item.quantity + 1)}
-                              className="w-7 h-7 text-xs font-bold disabled:opacity-40"
-                            >
-                              +
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => removeItem(item.productId)}
-                            className="p-1.5 text-[#525252] hover:text-black"
-                            aria-label="Remove item"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      )}
+                        )}
 
-                      <div className="text-right min-w-[95px]">
-                        <p className="text-sm font-bold">
-                          &#8377;{Number(item.lineTotal).toFixed(2)}
-                        </p>
-                        <p className="text-[11px] text-[#525252]">Qty: {item.quantity}</p>
+                        <div className="text-right min-w-[90px]">
+                          <p className="text-sm font-bold">
+                            &#8377;{Number(item.lineTotal).toFixed(2)}
+                          </p>
+                          <p className="text-[11px] text-[#525252]">Qty: {item.quantity}</p>
+                        </div>
                       </div>
                     </div>
                   ))}

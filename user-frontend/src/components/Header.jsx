@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowUpRight,
   Car,
   ChevronDown,
   LogOut,
@@ -8,7 +9,8 @@ import {
   Search,
   ShoppingBag,
   User,
-  Wrench
+  Wrench,
+  X
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -25,6 +27,37 @@ const CATEGORIES = [
   'Cooling & HVAC'
 ];
 
+function HighlightMatch({ text, query }) {
+  const source = String(text || '');
+  const tokens = String(query || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (!source || tokens.length === 0) return <>{source}</>;
+
+  const escaped = tokens
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+  const splitRegex = new RegExp(`(${escaped})`, 'ig');
+  const matchCheck = new RegExp(`^(${escaped})$`, 'i');
+  const parts = source.split(splitRegex);
+
+  return (
+    <>
+      {parts.map((part, idx) =>
+        matchCheck.test(part) ? (
+          <mark key={idx} className="bg-black text-white px-0.5 font-semibold">
+            {part}
+          </mark>
+        ) : (
+          <React.Fragment key={idx}>{part}</React.Fragment>
+        )
+      )}
+    </>
+  );
+}
+
 export default function Header({
   searchQuery,
   onSearchSubmit,
@@ -38,11 +71,15 @@ export default function Header({
   const { itemCount } = useCart();
 
   const [inputVal, setInputVal] = useState(searchQuery || '');
+  const [querySuggestions, setQuerySuggestions] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [vehicleOpen, setVehicleOpen] = useState(false);
-  const searchWrapRef = useRef(null);
+  const desktopSearchRef = useRef(null);
+  const mobileSearchRef = useRef(null);
 
   useEffect(() => {
     setInputVal(searchQuery || '');
@@ -50,7 +87,9 @@ export default function Header({
 
   useEffect(() => {
     function handleOutside(e) {
-      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
+      const insideDesktop = desktopSearchRef.current?.contains(e.target);
+      const insideMobile = mobileSearchRef.current?.contains(e.target);
+      if (!insideDesktop && !insideMobile) {
         setShowSuggestions(false);
       }
     }
@@ -60,128 +99,314 @@ export default function Header({
 
   useEffect(() => {
     const trimmed = inputVal.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
+      setQuerySuggestions([]);
       setSuggestions([]);
+      setSearchLoading(false);
+      setActiveIndex(-1);
       return;
     }
+
+    const controller = new AbortController();
+    setSearchLoading(true);
+
     const timer = setTimeout(async () => {
       try {
-        const res = await apiRequest(`/products/autocomplete?q=${encodeURIComponent(trimmed)}`);
+        const res = await apiRequest(`/products/autocomplete?q=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal
+        });
+        setQuerySuggestions(res.querySuggestions || []);
         setSuggestions(res.suggestions || []);
-      } catch {
-        setSuggestions([]);
+        setActiveIndex(-1);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setQuerySuggestions([]);
+          setSuggestions([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setSearchLoading(false);
+        }
       }
-    }, 220);
-    return () => clearTimeout(timer);
+    }, 140);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [inputVal]);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const flatDropdownItems = useMemo(() => {
+    const qItems = querySuggestions.map((qs) => ({ kind: 'query', ...qs }));
+    const pItems = suggestions.map((p) => ({ kind: 'product', ...p }));
+    return [...qItems, ...pItems];
+  }, [querySuggestions, suggestions]);
+
+  const executeSearch = (term) => {
+    const clean = String(term ?? '').trim();
     setShowSuggestions(false);
+    setActiveIndex(-1);
+    setInputVal(clean);
     if (onSearchSubmit) {
-      onSearchSubmit(inputVal);
+      onSearchSubmit(clean);
     } else {
-      navigate(`/?q=${encodeURIComponent(inputVal)}`);
+      navigate(clean ? `/?q=${encodeURIComponent(clean)}` : '/');
     }
   };
 
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (activeIndex >= 0 && flatDropdownItems[activeIndex]) {
+      const selected = flatDropdownItems[activeIndex];
+      if (selected.kind === 'query') {
+        executeSearch(selected.query);
+      } else {
+        setShowSuggestions(false);
+        navigate(`/parts/${selected._id}`);
+      }
+      return;
+    }
+    executeSearch(inputVal);
+  };
+
+  const handleKeyDown = (e) => {
+    if (!showSuggestions || flatDropdownItems.length === 0) {
+      if (e.key === 'Escape') setShowSuggestions(false);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % flatDropdownItems.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? flatDropdownItems.length - 1 : prev - 1));
+    } else if (e.key === 'Escape') {
+      setShowSuggestions(false);
+      setActiveIndex(-1);
+    }
+  };
+
+  const trimmedInput = inputVal.trim();
+  const dropdownVisible = showSuggestions && trimmedInput.length >= 1;
+
+  const renderSearchBox = (refObj) => (
+    <div ref={refObj} className="relative w-full">
+      <form onSubmit={handleSubmit} className="flex relative">
+        <input
+          type="text"
+          value={inputVal}
+          onFocus={() => setShowSuggestions(true)}
+          onKeyDown={handleKeyDown}
+          onChange={(e) => {
+            setInputVal(e.target.value);
+            setShowSuggestions(true);
+          }}
+          placeholder="Search Part, Brand, OEM #, SKU, or Car..."
+          aria-label="Search automobile parts"
+          aria-expanded={dropdownVisible}
+          className="w-full h-10 pl-3.5 pr-9 text-base sm:text-sm border border-[#E5E5E5] focus:border-black focus:outline-none bg-[#F8F9FA] focus:bg-white"
+        />
+        {inputVal.length > 0 && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => executeSearch('')}
+            className="absolute right-12 top-0 h-10 px-2 flex items-center text-[#525252] hover:text-black"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+        <button
+          type="submit"
+          aria-label="Search parts"
+          className="h-10 px-3.5 sm:px-4 bg-black text-white flex items-center justify-center hover:bg-[#1A1A1A] shrink-0"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+      </form>
+
+      {dropdownVisible && (
+        <div className="absolute left-0 right-0 top-11 bg-white border border-black shadow-xl z-50 max-h-[70vh] overflow-y-auto">
+          {searchLoading && suggestions.length === 0 && querySuggestions.length === 0 ? (
+            <div className="px-4 py-3 text-xs text-[#525252]">
+              Searching matching parts for &ldquo;{trimmedInput}&rdquo;...
+            </div>
+          ) : flatDropdownItems.length === 0 ? (
+            <div className="p-4 text-xs space-y-2">
+              <p className="font-medium text-black">
+                No matching automobile parts found for &ldquo;{trimmedInput}&rdquo;.
+              </p>
+              <Link
+                to="/request-part"
+                onClick={() => setShowSuggestions(false)}
+                className="inline-flex items-center gap-1 underline font-semibold text-black"
+              >
+                Request this unavailable part <ArrowUpRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          ) : (
+            <>
+              {querySuggestions.length > 0 && (
+                <div className="border-b border-[#E5E5E5]">
+                  <div className="px-3.5 py-1.5 bg-[#F8F9FA] text-[10px] font-bold uppercase tracking-wider text-[#525252]">
+                    Related Searches
+                  </div>
+                  {querySuggestions.map((qs, idx) => {
+                    const isActive = activeIndex === idx;
+                    return (
+                      <button
+                        key={`${qs.type}-${qs.label}`}
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => executeSearch(qs.query)}
+                        className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between border-t border-[#E5E5E5] first:border-t-0 ${
+                          isActive ? 'bg-[#F8F9FA]' : 'hover:bg-[#F8F9FA]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 text-black min-w-0">
+                          <Search className="w-3.5 h-3.5 text-[#525252] shrink-0" />
+                          <span className="truncate">
+                            <HighlightMatch text={qs.label} query={trimmedInput} />
+                          </span>
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-[#525252] border border-[#E5E5E5] px-1.5 py-0.5 shrink-0 ml-2">
+                          {qs.type}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {suggestions.length > 0 && (
+                <div>
+                  <div className="px-3.5 py-1.5 bg-[#F8F9FA] text-[10px] font-bold uppercase tracking-wider text-[#525252] border-b border-[#E5E5E5]">
+                    Matching Parts
+                  </div>
+                  {suggestions.map((item, pIdx) => {
+                    const globalIdx = querySuggestions.length + pIdx;
+                    const isActive = activeIndex === globalIdx;
+                    return (
+                      <button
+                        key={item._id}
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(globalIdx)}
+                        onClick={() => {
+                          setShowSuggestions(false);
+                          navigate(`/parts/${item._id}`);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 border-b border-[#E5E5E5] last:border-b-0 flex items-center justify-between gap-2.5 ${
+                          isActive ? 'bg-[#F8F9FA]' : 'hover:bg-[#F8F9FA]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={
+                              item.thumbnail ||
+                              'https://placehold.co/80x80/F8F9FA/1A1A1A?text=PB'
+                            }
+                            alt=""
+                            className="w-10 h-10 object-cover border border-[#E5E5E5] bg-[#F8F9FA] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-medium text-black truncate">
+                              <HighlightMatch text={item.name} query={trimmedInput} />
+                            </p>
+                            <p className="text-[11px] sm:text-xs text-[#525252] truncate">
+                              <HighlightMatch text={item.brand} query={trimmedInput} /> &bull; SKU:{' '}
+                              <HighlightMatch text={item.sku} query={trimmedInput} />
+                              <span className="hidden sm:inline">
+                                {' '}
+                                &bull; OEM:{' '}
+                                <HighlightMatch text={item.oemNumber} query={trimmedInput} />
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs sm:text-sm font-semibold text-black">
+                            &#8377;{Number(item.price).toFixed(0)}
+                          </p>
+                          <p className="text-[10px] sm:text-[11px] text-[#525252]">
+                            {item.stock > 0 ? `${item.stock} left` : 'Out'}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => executeSearch(trimmedInput)}
+                className="w-full px-3.5 py-2.5 bg-[#F8F9FA] hover:bg-black hover:text-white text-xs font-semibold text-left border-t border-black flex items-center justify-between transition-colors"
+              >
+                <span className="truncate">See all results for &ldquo;{trimmedInput}&rdquo;</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-[#E5E5E5]">
-      {/* Top Main Bar */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2.5 shrink-0">
+      {/* Row 1: Brand, Desktop Search, Action Controls */}
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <Link to="/" className="flex items-center gap-2 shrink-0">
           <div className="w-8 h-8 bg-black text-white flex items-center justify-center font-bold text-sm tracking-tight">
             PB
           </div>
           <div className="leading-none">
-            <span className="font-bold text-lg tracking-tight text-black">PARTBOOK</span>
-            <span className="block text-[10px] uppercase tracking-[0.18em] text-[#525252]">
+            <span className="font-bold text-base sm:text-lg tracking-tight text-black">
+              PARTBOOK
+            </span>
+            <span className="hidden sm:block text-[10px] uppercase tracking-[0.18em] text-[#525252]">
               OEM &amp; Garage Supply
             </span>
           </div>
         </Link>
 
-        {/* Instant Autocomplete Search */}
-        <div ref={searchWrapRef} className="relative flex-1 max-w-2xl">
-          <form onSubmit={handleSubmit} className="flex">
-            <input
-              type="text"
-              value={inputVal}
-              onFocus={() => setShowSuggestions(true)}
-              onChange={(e) => {
-                setInputVal(e.target.value);
-                setShowSuggestions(true);
-              }}
-              placeholder="Search by Part Name, OEM #, SKU, or Vehicle (e.g. Innova, Swift, 04465)..."
-              className="w-full h-10 px-3.5 text-sm border border-[#E5E5E5] focus:border-black focus:outline-none bg-[#F8F9FA] focus:bg-white"
-            />
-            <button
-              type="submit"
-              aria-label="Search parts"
-              className="h-10 px-4 bg-black text-white flex items-center justify-center hover:bg-[#1A1A1A]"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-          </form>
-
-          {showSuggestions && suggestions.length > 0 && (
-            <div className="absolute left-0 right-0 top-11 bg-white border border-black shadow-lg z-50 max-h-96 overflow-y-auto">
-              {suggestions.map((item) => (
-                <button
-                  key={item._id}
-                  type="button"
-                  onClick={() => {
-                    setShowSuggestions(false);
-                    navigate(`/parts/${item._id}`);
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 border-b border-[#E5E5E5] last:border-b-0 hover:bg-[#F8F9FA] flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-black truncate">{item.name}</p>
-                    <p className="text-xs text-[#525252]">
-                      {item.brand} &bull; SKU: {item.sku} &bull; OEM: {item.oemNumber}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-semibold text-black">
-                      &#8377;{Number(item.price).toFixed(0)}
-                    </p>
-                    <p className="text-[11px] text-[#525252]">
-                      {item.stock > 0 ? `${item.stock} in stock` : 'Out of stock'}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Desktop Search (md+) */}
+        <div className="hidden md:block flex-1 max-w-2xl">{renderSearchBox(desktopSearchRef)}</div>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setVehicleOpen((v) => !v)}
-            className="hidden md:inline-flex items-center gap-1.5 h-10 px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
-          >
-            <Car className="w-4 h-4" />
-            <span>
-              {vehicleFilter?.make
-                ? `${vehicleFilter.make} ${vehicleFilter.model || ''}`.trim()
-                : 'Vehicle Fit'}
-            </span>
-          </button>
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {onVehicleFilterChange && (
+            <button
+              type="button"
+              onClick={() => setVehicleOpen((v) => !v)}
+              title="Vehicle Compatibility"
+              className={`inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border text-xs font-medium transition-colors ${
+                vehicleOpen || vehicleFilter?.make
+                  ? 'border-black bg-[#F8F9FA]'
+                  : 'border-[#E5E5E5] hover:border-black'
+              }`}
+            >
+              <Car className="w-4 h-4" />
+              <span className="hidden lg:inline">
+                {vehicleFilter?.make
+                  ? `${vehicleFilter.make} ${vehicleFilter.model || ''}`.trim()
+                  : 'Vehicle Fit'}
+              </span>
+            </button>
+          )}
 
           <Link
             to="/request-part"
-            className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
+            title="Request Unavailable Part"
+            className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
           >
             <Wrench className="w-3.5 h-3.5" />
-            <span>Request Part</span>
+            <span className="hidden sm:inline">Request Part</span>
           </Link>
 
           <Link
             to="/cart"
-            className="relative inline-flex items-center gap-1.5 h-10 px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
+            className="relative inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
           >
             <ShoppingBag className="w-4 h-4" />
             <span className="hidden sm:inline">Cart</span>
@@ -195,7 +420,7 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-1.5 h-10 px-3 border border-black bg-black text-white text-xs font-medium"
+                className="inline-flex items-center gap-1 sm:gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-black bg-black text-white text-xs font-medium"
               >
                 <User className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline max-w-[110px] truncate">
@@ -250,7 +475,7 @@ export default function Header({
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="h-10 px-4 bg-black text-white text-xs font-semibold hover:bg-[#1A1A1A]"
+              className="h-9 sm:h-10 px-3 sm:px-4 bg-black text-white text-xs font-semibold hover:bg-[#1A1A1A]"
             >
               Sign In
             </button>
@@ -258,11 +483,14 @@ export default function Header({
         </div>
       </div>
 
+      {/* Row 2: Full-Width Mobile Search Bar (< md) */}
+      <div className="md:hidden px-3 pb-2.5">{renderSearchBox(mobileSearchRef)}</div>
+
       {/* Collapsible Vehicle Quick Compatibility Bar */}
       {vehicleOpen && onVehicleFilterChange && (
         <div className="bg-[#F8F9FA] border-t border-[#E5E5E5]">
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#525252] mr-1">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+            <span className="col-span-2 text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
               Vehicle Compatibility:
             </span>
             <input
@@ -270,21 +498,21 @@ export default function Header({
               value={vehicleFilter.make || ''}
               onChange={(e) => onVehicleFilterChange({ ...vehicleFilter, make: e.target.value })}
               placeholder="Make (e.g. Toyota)"
-              className="h-8 px-2.5 text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none w-36"
+              className="h-9 px-2.5 text-sm sm:text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none sm:w-36"
             />
             <input
               type="text"
               value={vehicleFilter.model || ''}
               onChange={(e) => onVehicleFilterChange({ ...vehicleFilter, model: e.target.value })}
               placeholder="Model (e.g. Innova)"
-              className="h-8 px-2.5 text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none w-36"
+              className="h-9 px-2.5 text-sm sm:text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none sm:w-36"
             />
             <input
               type="number"
               value={vehicleFilter.year || ''}
               onChange={(e) => onVehicleFilterChange({ ...vehicleFilter, year: e.target.value })}
               placeholder="Year (e.g. 2021)"
-              className="h-8 px-2.5 text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none w-28"
+              className="h-9 px-2.5 text-sm sm:text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none sm:w-28"
             />
             <button
               type="button"
@@ -292,7 +520,7 @@ export default function Header({
                 onVehicleFilterChange({ make: '', model: '', year: '' });
                 setVehicleOpen(false);
               }}
-              className="h-8 px-3 text-xs border border-[#E5E5E5] bg-white hover:border-black"
+              className="h-9 px-3 text-xs border border-[#E5E5E5] bg-white hover:border-black"
             >
               Clear
             </button>
@@ -301,8 +529,8 @@ export default function Header({
       )}
 
       {/* Category Navigation Strip */}
-      <nav className="border-t border-[#E5E5E5] bg-white overflow-x-auto">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center gap-1 h-10">
+      <nav className="border-t border-[#E5E5E5] bg-white overflow-x-auto no-scrollbar">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 flex items-center gap-1 h-10">
           {CATEGORIES.map((cat) => {
             const active =
               (cat === 'All Parts' && !selectedCategory) || selectedCategory === cat;

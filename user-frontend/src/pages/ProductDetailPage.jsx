@@ -228,15 +228,15 @@ export default function ProductDetailPage() {
                 <h2 className="text-xs font-bold uppercase tracking-wider mb-2">
                   Technical Specifications &amp; Metadata
                 </h2>
-                <div className="border border-[#E5E5E5]">
+                <div className="border border-[#E5E5E5] overflow-x-auto">
                   <table className="w-full text-xs">
                     <tbody>
                       <tr className="border-b border-[#E5E5E5]">
-                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold w-44">OEM Part Code</th>
-                        <td className="p-2.5 font-mono">{product.oemNumber}</td>
+                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold w-36 sm:w-44 whitespace-nowrap">OEM Part Code</th>
+                        <td className="p-2.5 font-mono break-all sm:break-normal">{product.oemNumber}</td>
                       </tr>
                       <tr className="border-b border-[#E5E5E5]">
-                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold">GST Tax Rate</th>
+                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold whitespace-nowrap">GST Tax Rate</th>
                         <td className="p-2.5">{product.effectiveTaxRate ?? 18}%</td>
                       </tr>
                       {(product.technicalSpecs || []).map((spec, idx) => (
@@ -256,8 +256,8 @@ export default function ProductDetailPage() {
                   <h2 className="text-xs font-bold uppercase tracking-wider mb-2">
                     Compatible Vehicles
                   </h2>
-                  <div className="border border-[#E5E5E5]">
-                    <table className="w-full text-xs">
+                  <div className="border border-[#E5E5E5] overflow-x-auto">
+                    <table className="w-full text-xs min-w-[420px]">
                       <thead>
                         <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
                           <th className="p-2.5 font-semibold">Make</th>

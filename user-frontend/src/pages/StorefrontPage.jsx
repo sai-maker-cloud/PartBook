@@ -146,18 +146,18 @@ export default function StorefrontPage() {
 
           {/* Grid */}
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {Array.from({ length: 8 }).map((_, idx) => (
-                <div key={idx} className="border border-[#E5E5E5] h-80 bg-[#F8F9FA] animate-pulse" />
+                <div key={idx} className="border border-[#E5E5E5] h-72 sm:h-80 bg-[#F8F9FA] animate-pulse" />
               ))}
             </div>
           ) : products.length === 0 ? (
-            <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-12 text-center">
+            <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-8 sm:p-12 text-center">
               <h2 className="text-base font-bold text-black">No matching automobile parts found</h2>
               <p className="text-xs text-[#525252] mt-1 mb-5">
                 Adjust your search filters or request our sourcing team to list this part.
               </p>
-              <div className="flex items-center justify-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => handleFilterChange(INITIAL_FILTERS)}
@@ -172,7 +172,7 @@ export default function StorefrontPage() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {products.map((product) => (
                   <ProductCard key={product._id} product={product} />
                 ))}

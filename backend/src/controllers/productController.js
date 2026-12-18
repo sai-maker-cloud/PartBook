@@ -4,12 +4,16 @@ import { StockHistory } from '../models/mongo/StockHistory.js';
 import { logAdminAudit } from '../services/auditService.js';
 import { restockProduct } from '../services/inventoryService.js';
 import { deleteMediaAsset, uploadBase64CameraImage, uploadImageBuffer } from '../services/mediaService.js';
+import {
+  buildFuzzyOrClauses,
+  buildFuzzyRegex,
+  buildTokenMatchConditions,
+  escapeRegex,
+  extractQuerySuggestions,
+  scoreProductRelevance
+} from '../services/searchService.js';
 import { getCategoryTaxRateMap } from '../services/taxService.js';
 import { createProductSchema, updateProductSchema } from '../validators/productValidators.js';
-
-function escapeRegex(str) {
-  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 function buildSlug(name, sku) {
   return `${name}-${sku}`
@@ -86,23 +90,10 @@ export async function listProducts(req, res, next) {
       limit
     } = req.validatedQuery;
 
-    const filter = { isActive: true };
+    const baseFilter = { isActive: true };
 
-    if (q) {
-      const regex = new RegExp(escapeRegex(q), 'i');
-      filter.$or = [
-        { name: regex },
-        { sku: regex },
-        { oemNumber: regex },
-        { brand: regex },
-        { category: regex },
-        { 'compatibleVehicles.make': regex },
-        { 'compatibleVehicles.model': regex }
-      ];
-    }
-
-    if (category) filter.category = category;
-    if (brand) filter.brand = brand;
+    if (category) baseFilter.category = category;
+    if (brand) baseFilter.brand = brand;
 
     if (make || model || year) {
       const elemMatch = {};
@@ -112,25 +103,32 @@ export async function listProducts(req, res, next) {
         elemMatch.yearFrom = { $lte: year };
         elemMatch.yearTo = { $gte: year };
       }
-      filter.compatibleVehicles = { $elemMatch: elemMatch };
+      baseFilter.compatibleVehicles = { $elemMatch: elemMatch };
     }
 
     if (minPrice !== undefined || maxPrice !== undefined) {
-      filter.price = {};
-      if (minPrice !== undefined) filter.price.$gte = minPrice;
-      if (maxPrice !== undefined) filter.price.$lte = maxPrice;
+      baseFilter.price = {};
+      if (minPrice !== undefined) baseFilter.price.$gte = minPrice;
+      if (maxPrice !== undefined) baseFilter.price.$lte = maxPrice;
     }
 
     if (stockStatus === 'in_stock') {
-      filter.$expr = { $gte: ['$stock', { $ifNull: ['$lowStockThreshold', 5] }] };
+      baseFilter.$expr = { $gte: ['$stock', { $ifNull: ['$lowStockThreshold', 5] }] };
     } else if (stockStatus === 'low_stock') {
-      filter.$and = [
-        ...(filter.$and || []),
+      baseFilter.$and = [
         { stock: { $gt: 0 } },
         { $expr: { $lt: ['$stock', { $ifNull: ['$lowStockThreshold', 5] }] } }
       ];
     } else if (stockStatus === 'out_of_stock') {
-      filter.stock = { $lte: 0 };
+      baseFilter.stock = { $lte: 0 };
+    }
+
+    const filter = { ...baseFilter };
+    if (q) {
+      const tokenConditions = buildTokenMatchConditions(q);
+      if (tokenConditions && tokenConditions.length > 0) {
+        filter.$and = [...(baseFilter.$and || []), ...tokenConditions];
+      }
     }
 
     const sortSpec =
@@ -142,7 +140,7 @@ export async function listProducts(req, res, next) {
 
     const skip = (page - 1) * limit;
 
-    const [products, total, categories, brands, makes, taxRateMap] = await Promise.all([
+    let [products, total, categories, brands, makes, taxRateMap] = await Promise.all([
       Product.find(filter).sort(sortSpec).skip(skip).limit(limit),
       Product.countDocuments(filter),
       Product.distinct('category', { isActive: true }),
@@ -150,6 +148,21 @@ export async function listProducts(req, res, next) {
       Product.distinct('compatibleVehicles.make', { isActive: true }),
       getCategoryTaxRateMap()
     ]);
+
+    // Fuzzy typo fallback when exact token search finds 0 products (preserving sidebar filters)
+    if (q && total === 0) {
+      const fuzzyRegex = buildFuzzyRegex(q);
+      if (fuzzyRegex) {
+        const fuzzyFilter = {
+          ...baseFilter,
+          $or: buildFuzzyOrClauses(fuzzyRegex)
+        };
+        [products, total] = await Promise.all([
+          Product.find(fuzzyFilter).sort(sortSpec).skip(skip).limit(limit),
+          Product.countDocuments(fuzzyFilter)
+        ]);
+      }
+    }
 
     const items = products.map((p) => {
       const obj = p.toObject();
@@ -184,27 +197,47 @@ export async function autocompleteProducts(req, res, next) {
   try {
     const q = String(req.query.q || '').trim();
     if (!q || q.length < 1) {
-      return res.json({ success: true, suggestions: [] });
+      return res.json({ success: true, suggestions: [], querySuggestions: [] });
     }
 
-    const regex = new RegExp(escapeRegex(q), 'i');
-    const results = await Product.find({
+    const tokenConditions = buildTokenMatchConditions(q);
+    const primaryFilter = {
       isActive: true,
-      $or: [
-        { name: regex },
-        { sku: regex },
-        { oemNumber: regex },
-        { brand: regex },
-        { 'compatibleVehicles.make': regex },
-        { 'compatibleVehicles.model': regex }
-      ]
-    })
-      .select('name sku oemNumber brand category price stock images')
-      .limit(8);
+      ...(tokenConditions ? { $and: tokenConditions } : {})
+    };
+
+    let candidates = await Product.find(primaryFilter)
+      .select('name sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
+      .limit(24);
+
+    // Fuzzy typo tolerance fallback (e.g. "brmbo" -> "Brembo", "inova" -> "Innova")
+    if (candidates.length < 4) {
+      const fuzzyRegex = buildFuzzyRegex(q);
+      if (fuzzyRegex) {
+        const existingIds = candidates.map((c) => c._id);
+        const fuzzyHits = await Product.find({
+          isActive: true,
+          _id: { $nin: existingIds },
+          $or: buildFuzzyOrClauses(fuzzyRegex)
+        })
+          .select('name sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
+          .limit(12);
+        candidates = [...candidates, ...fuzzyHits];
+      }
+    }
+
+    const ranked = candidates
+      .map((p) => ({ doc: p, score: scoreProductRelevance(p, q) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8)
+      .map(({ doc: p }) => p);
+
+    const querySuggestions = extractQuerySuggestions(candidates, q, 5);
 
     return res.json({
       success: true,
-      suggestions: results.map((p) => ({
+      querySuggestions,
+      suggestions: ranked.map((p) => ({
         _id: p._id,
         name: p.name,
         sku: p.sku,
@@ -213,6 +246,9 @@ export async function autocompleteProducts(req, res, next) {
         category: p.category,
         price: p.price,
         stock: p.stock,
+        vehicleSummary: p.compatibleVehicles?.[0]
+          ? `${p.compatibleVehicles[0].make} ${p.compatibleVehicles[0].model}`
+          : '',
         thumbnail: p.images?.[0]?.url || ''
       }))
     });

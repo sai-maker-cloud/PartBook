@@ -218,7 +218,7 @@ export default function DashboardPage() {
               {user.isVerified ? 'OTP Verified Account' : 'OTP Pending'}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-2 w-full sm:w-auto pb-1 sm:pb-0">
             {[
               { id: 'orders', label: `Orders (${orders.length})` },
               { id: 'garage', label: `My Garage (${vehicles.length})` },
@@ -230,7 +230,7 @@ export default function DashboardPage() {
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`px-3.5 py-2 text-xs font-semibold border ${
+                className={`px-3.5 py-2 text-xs font-semibold border whitespace-nowrap shrink-0 ${
                   tab === t.id
                     ? 'bg-black text-white border-black'
                     : 'bg-white text-black border-[#E5E5E5] hover:border-black'
@@ -311,7 +311,7 @@ export default function DashboardPage() {
                   </div>
 
                   {order.status !== 'Cancelled' && (
-                    <div className="grid grid-cols-5 gap-2 text-center text-[11px]">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 sm:gap-2 text-center text-[10px] sm:text-[11px]">
                       {TRACKING_STEPS.map((st, idx) => {
                         const currentIdx = TRACKING_STEPS.indexOf(order.status);
                         const done = idx <= currentIdx;
@@ -352,9 +352,9 @@ export default function DashboardPage() {
                     ))}
                   </div>
 
-                  <div className="flex justify-between text-xs pt-1">
+                  <div className="flex flex-col sm:flex-row sm:justify-between gap-2 text-xs pt-1">
                     <span className="text-[#525252]">Deliver to: {order.deliveryAddress}</span>
-                    <span className="font-bold text-sm">
+                    <span className="font-bold text-sm shrink-0">
                       Grand Total: &#8377;{Number(order.grandTotal).toFixed(2)}
                     </span>
                   </div>
