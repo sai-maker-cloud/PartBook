@@ -21,7 +21,6 @@ export default function AuthModal() {
   const [step, setStep] = useState('auth'); // 'auth' | 'otp' | 'google_onboarding'
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  const [devOtp, setDevOtp] = useState('');
   const [busy, setBusy] = useState(false);
 
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
@@ -67,40 +66,45 @@ export default function AuthModal() {
       return undefined;
     }
 
+    window.__pbGsiCallback = async (response) => {
+      setError('');
+      setBusy(true);
+      try {
+        const res = await googleLogin(response.credential);
+        if (res.user.needsOnboarding) {
+          setOnboardForm((prev) => ({
+            ...prev,
+            fullName: res.user.fullName || prev.fullName,
+            address: res.user.address || res.user.shopAddress || prev.address
+          }));
+          setStep(
+            res.user.authProvider === 'google' && !(res.user.address || res.user.shopAddress)
+              ? 'google_onboarding'
+              : 'otp'
+          );
+        } else {
+          closeAuthModal();
+        }
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setBusy(false);
+      }
+    };
+
     let cancelled = false;
     const renderGoogleButton = () => {
       if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) {
         return false;
       }
       googleBtnRef.current.innerHTML = '';
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: async (response) => {
-          setError('');
-          setBusy(true);
-          try {
-            const res = await googleLogin(response.credential);
-            if (res.user.needsOnboarding) {
-              setOnboardForm((prev) => ({
-                ...prev,
-                fullName: res.user.fullName || prev.fullName,
-                address: res.user.address || res.user.shopAddress || prev.address
-              }));
-              setStep(
-                res.user.authProvider === 'google' && !(res.user.address || res.user.shopAddress)
-                  ? 'google_onboarding'
-                  : 'otp'
-              );
-            } else {
-              closeAuthModal();
-            }
-          } catch (err) {
-            setError(err.message);
-          } finally {
-            setBusy(false);
-          }
-        }
-      });
+      if (window.__pbGsiClientInitialized !== clientId) {
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: (response) => window.__pbGsiCallback?.(response)
+        });
+        window.__pbGsiClientInitialized = clientId;
+      }
       window.google.accounts.id.renderButton(googleBtnRef.current, {
         theme: 'outline',
         size: 'large',
@@ -153,14 +157,9 @@ export default function AuthModal() {
     try {
       const res = await register(regForm);
       setOtpPurpose('registration');
-      setDevOtp(res.otp?.devOtpPreview || '');
-      if (res.otp?.emailSent) {
-        setInfo(`6-digit OTP sent via Gmail to ${res.otp?.maskedEmail || 'your email'}.`);
-      } else if (res.otp?.emailError) {
-        setInfo(`Gmail delivery warning (${res.otp.emailError}). Use the Development OTP Preview below.`);
-      } else {
-        setInfo(`6-digit OTP generated for ${res.otp?.maskedEmail || 'your email'}.`);
-      }
+      setInfo(
+        `6-digit OTP sent to ${res.otp?.maskedEmail || 'your Gmail'}. Check your Primary inbox (or Spam folder if this is your first email).`
+      );
       setStep('otp');
     } catch (err) {
       setError(err.message);
@@ -176,14 +175,9 @@ export default function AuthModal() {
     try {
       const res = await completeOnboarding(onboardForm);
       setOtpPurpose('google_onboarding');
-      setDevOtp(res.otp?.devOtpPreview || '');
-      if (res.otp?.emailSent) {
-        setInfo(`6-digit OTP sent via Gmail to ${res.otp?.maskedEmail || 'your email'}.`);
-      } else if (res.otp?.emailError) {
-        setInfo(`Gmail delivery warning (${res.otp.emailError}). Use the Development OTP Preview below.`);
-      } else {
-        setInfo(`6-digit OTP generated for ${res.otp?.maskedEmail || 'your email'}.`);
-      }
+      setInfo(
+        `6-digit OTP sent to ${res.otp?.maskedEmail || 'your Gmail'}. Check your Primary inbox (or Spam folder if this is your first email).`
+      );
       setStep('otp');
     } catch (err) {
       setError(err.message);
@@ -211,7 +205,6 @@ export default function AuthModal() {
     setBusy(true);
     try {
       const res = await resendOtp({ purpose: otpPurpose });
-      setDevOtp(res.otp?.devOtpPreview || '');
       setInfo(res.message);
     } catch (err) {
       setError(err.message);
@@ -230,7 +223,6 @@ export default function AuthModal() {
         method: 'POST',
         body: { email: resetForm.email }
       });
-      setDevOtp(res.devOtpPreview || '');
       setInfo(res.message);
       setStep('reset_confirm');
     } catch (err) {
@@ -251,7 +243,6 @@ export default function AuthModal() {
         body: resetForm
       });
       setInfo(res.message);
-      setDevOtp('');
       setResetForm({ email: '', otp: '', newPassword: '' });
       setAuthModalTab('login');
       setStep('auth');
@@ -280,7 +271,12 @@ export default function AuthModal() {
               Automobile Parts Storefront Account
             </p>
           </div>
-          <button type="button" onClick={closeAuthModal} className="text-white hover:text-[#A3A3A3]">
+          <button
+            type="button"
+            onClick={closeAuthModal}
+            aria-label="Close authentication dialog"
+            className="text-white hover:text-[#A3A3A3]"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -351,7 +347,6 @@ export default function AuthModal() {
                     onClick={() => {
                       setError('');
                       setInfo('');
-                      setDevOtp('');
                       setResetForm({ email: loginForm.email, otp: '', newPassword: '' });
                       setStep('forgot');
                     }}
@@ -489,16 +484,15 @@ export default function AuthModal() {
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div className="flex items-start gap-2.5 p-3 border border-[#E5E5E5] bg-[#F8F9FA] text-xs">
                 <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-                <div>
-                  Enter the 6-digit OTP sent to your registered Gmail address. Valid for 5 minutes (maximum 3 attempts).
+                <div className="space-y-1">
+                  <p>
+                    Enter the 6-digit OTP sent to your registered Gmail address. Valid for 5 minutes (maximum 3 attempts).
+                  </p>
+                  <p className="text-[#525252]">
+                    Not in Primary? Please check your <strong>Spam / Junk</strong> folder and mark the email as &ldquo;Not spam&rdquo;.
+                  </p>
                 </div>
               </div>
-
-              {devOtp && (
-                <div className="p-2.5 border border-black bg-[#F8F9FA] text-xs text-center">
-                  Development OTP Preview: <strong className="font-mono text-sm">{devOtp}</strong>
-                </div>
-              )}
 
               <div>
                 <label className="block text-xs font-semibold mb-1">6-Digit OTP</label>
@@ -560,11 +554,9 @@ export default function AuthModal() {
 
           {step === 'reset_confirm' && (
             <form onSubmit={handleResetPassword} className="space-y-4">
-              {devOtp && (
-                <div className="p-2.5 border border-black bg-[#F8F9FA] text-xs text-center">
-                  Development Reset OTP Preview: <strong className="font-mono text-sm">{devOtp}</strong>
-                </div>
-              )}
+              <p className="text-xs text-[#525252] border border-[#E5E5E5] bg-[#F8F9FA] p-3">
+                Check your <strong>Primary</strong> inbox or <strong>Spam / Junk</strong> folder for your 6-digit password reset code.
+              </p>
               <div>
                 <label className="block text-xs font-semibold mb-1">6-Digit Reset Code *</label>
                 <input

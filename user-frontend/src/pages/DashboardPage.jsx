@@ -493,7 +493,15 @@ export default function DashboardPage() {
 
         {tab === 'requests' && (
           <div className="space-y-3">
-            {partRequests.map((req) => (
+            {partRequests.length === 0 ? (
+              <div className="border border-[#E5E5E5] p-8 text-center space-y-3">
+                <p className="text-xs text-[#525252]">No unavailable part requests submitted yet.</p>
+                <Link to="/request-part" className="pb-btn-primary text-xs">
+                  Request a Part
+                </Link>
+              </div>
+            ) : (
+              partRequests.map((req) => (
               <div key={req._id} className="border border-[#E5E5E5] p-4 flex flex-wrap justify-between gap-3 text-xs">
                 <div>
                   <p className="font-mono text-[#525252]">{req.requestNumber}</p>
@@ -518,7 +526,8 @@ export default function DashboardPage() {
                   )}
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         )}
 

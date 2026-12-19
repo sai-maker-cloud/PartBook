@@ -11,13 +11,14 @@ export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
-  const { addToCart } = useCart();
+  const { cart, addToCart, updateItemQuantity } = useCart();
 
   const [product, setProduct] = useState(null);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [buying, setBuying] = useState(false);
   const [addedMsg, setAddedMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -54,19 +55,32 @@ export default function ProductDetailPage() {
     }
   };
 
-  const handleBuyNow = () => {
+  const handleBuyNow = async () => {
     if (!user) {
       openAuthModal('login');
       return;
     }
-    navigate('/cart', {
-      state: {
-        directItem: {
-          product,
-          quantity
+    setErrorMsg('');
+    setBuying(true);
+    try {
+      const existing = cart.items?.find((item) => item.productId === product._id);
+      if (existing && existing.quantity + quantity > product.stock) {
+        const targetQty = Math.min(product.stock, Math.max(existing.quantity, quantity));
+        if (targetQty !== existing.quantity) {
+          await updateItemQuantity(product._id, targetQty);
         }
+        navigate('/cart');
+        return;
       }
-    });
+      const res = await addToCart(product._id, quantity);
+      if (res.ok) {
+        navigate('/cart');
+      }
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setBuying(false);
+    }
   };
 
   return (
@@ -200,7 +214,7 @@ export default function ProductDetailPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
-                    disabled={product.stock <= 0 || busy}
+                    disabled={product.stock <= 0 || busy || buying}
                     onClick={handleAddToCart}
                     className="pb-btn-secondary gap-2"
                   >
@@ -209,12 +223,12 @@ export default function ProductDetailPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={product.stock <= 0}
+                    disabled={product.stock <= 0 || busy || buying}
                     onClick={handleBuyNow}
                     className="pb-btn-primary gap-2"
                   >
                     <Zap className="w-4 h-4" />
-                    Buy Now
+                    {buying ? 'Adding & Proceeding...' : 'Buy Now'}
                   </button>
                 </div>
 

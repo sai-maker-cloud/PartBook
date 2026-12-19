@@ -133,7 +133,7 @@ export async function resendMyOrderConfirmationEmail(req, res, next) {
       success: emailDelivery.mode !== 'failed',
       message:
         emailDelivery.mode === 'smtp'
-          ? `Confirmation email with Order Report PDF sent to ${emailDelivery.recipient}.`
+          ? `Confirmation email with Order Report PDF sent to ${emailDelivery.recipient}. Check your Primary inbox or Spam/Junk folder.`
           : emailDelivery.mode === 'sandbox'
             ? 'Email processed in sandbox mode (configure GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env for real Gmail delivery).'
             : emailDelivery.error || 'Failed to send confirmation email.',

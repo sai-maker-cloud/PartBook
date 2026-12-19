@@ -63,7 +63,7 @@ export default function OrdersPage() {
           <thead>
             <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
               <th className="p-3">Order / Invoice</th>
-              <th className="p-3">Customer &amp; Shop</th>
+              <th className="p-3">Customer</th>
               <th className="p-3">Items</th>
               <th className="p-3">Order Status</th>
               <th className="p-3">Payment</th>

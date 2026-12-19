@@ -194,13 +194,19 @@ export default function CartCheckoutPage() {
                     razorpaySignature: response.razorpay_signature
                   }
                 });
-                setConfirmedOrder(verifyRes);
                 await refreshCart();
+                setConfirmedOrder(verifyRes);
                 resolve();
               } catch (err) {
                 reject(err);
               }
+            },
+            modal: {
+              ondismiss: () => reject(new Error('Razorpay payment cancelled before completion.'))
             }
+          });
+          rzp.on('payment.failed', (resp) => {
+            reject(new Error(resp?.error?.description || 'Razorpay payment failed'));
           });
           rzp.open();
         });
@@ -217,8 +223,8 @@ export default function CartCheckoutPage() {
           method: 'POST',
           body: { orderId: order.id, paymentMethod: 'upi' }
         });
-        setConfirmedOrder(verifyRes);
         await refreshCart();
+        setConfirmedOrder(verifyRes);
       } else {
         throw new Error('Unsupported payment verification flow');
       }
@@ -248,10 +254,15 @@ export default function CartCheckoutPage() {
             </p>
             <div className="p-3 border border-[#E5E5E5] bg-white text-xs text-left space-y-1">
               {confirmedOrder.emailDelivery?.mode === 'smtp' && confirmedOrder.emailDelivery?.sent ? (
-                <p className="text-black">
-                  <strong>Gmail Sent:</strong> Your Order Report PDF was emailed to{' '}
-                  <span className="font-mono">{confirmedOrder.emailDelivery.recipient}</span>.
-                </p>
+                <div className="space-y-1 text-black">
+                  <p>
+                    <strong>Gmail Sent:</strong> Your Order Report PDF was emailed to{' '}
+                    <span className="font-mono">{confirmedOrder.emailDelivery.recipient}</span>.
+                  </p>
+                  <p className="text-[#525252]">
+                    If you don&apos;t see it in Primary, please check your <strong>Spam / Junk</strong> folder and mark it &ldquo;Not spam&rdquo;.
+                  </p>
+                </div>
               ) : confirmedOrder.emailDelivery?.mode === 'failed' ? (
                 <p className="text-black">
                   <strong>Gmail Delivery Failed:</strong>{' '}
@@ -506,9 +517,9 @@ export default function CartCheckoutPage() {
                     pendingStripe={pendingStripe}
                     onError={setError}
                     onSuccess={async (verifyRes) => {
+                      await refreshCart();
                       setPendingStripe(null);
                       setConfirmedOrder(verifyRes);
-                      await refreshCart();
                     }}
                   />
                 </Elements>

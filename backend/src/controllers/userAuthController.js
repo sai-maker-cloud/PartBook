@@ -172,7 +172,7 @@ export async function resendUserOtp(req, res, next) {
 
     return res.json({
       success: true,
-      message: `Verification OTP sent to ${otpMeta.maskedEmail}`,
+      message: `Verification OTP sent to ${otpMeta.maskedEmail}. Check Primary or Spam/Junk folder.`,
       otp: otpMeta
     });
   } catch (err) {
@@ -370,19 +370,16 @@ export async function forgotPassword(req, res, next) {
     const email = req.body.email.toLowerCase();
     const user = await User.findOne({ where: { email } });
 
-    let devOtpPreview = null;
     if (user && user.isActive) {
-      const issued = await issuePasswordResetOtp({
+      await issuePasswordResetOtp({
         user,
         sendEmailFn: sendPasswordResetOtpEmail
       });
-      devOtpPreview = issued.devOtpPreview || null;
     }
 
     return res.json({
       success: true,
-      message: 'If an account matches that email, a 6-digit password reset code has been sent.',
-      ...(devOtpPreview ? { devOtpPreview } : {})
+      message: 'If an account matches that email, a 6-digit password reset code has been sent.'
     });
   } catch (err) {
     next(err);

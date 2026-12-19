@@ -22,13 +22,17 @@ export function AuthProvider({ children }) {
       if (getAccessToken()) {
         const res = await apiRequest('/auth/me');
         setUser(res.user);
-      } else {
+        localStorage.setItem('pb_user_has_session', '1');
+      } else if (localStorage.getItem('pb_user_has_session') === '1') {
         const refreshed = await tryRefreshSession();
         if (refreshed?.user) {
           setUser(refreshed.user);
+        } else {
+          localStorage.removeItem('pb_user_has_session');
         }
       }
     } catch {
+      localStorage.removeItem('pb_user_has_session');
       setAccessToken(null);
       setUser(null);
     } finally {
@@ -50,6 +54,7 @@ export function AuthProvider({ children }) {
   const register = async (form) => {
     const res = await apiRequest('/auth/register', { method: 'POST', body: form });
     setAccessToken(res.accessToken);
+    localStorage.setItem('pb_user_has_session', '1');
     setUser(res.user);
     return res;
   };
@@ -57,6 +62,7 @@ export function AuthProvider({ children }) {
   const login = async (form) => {
     const res = await apiRequest('/auth/login', { method: 'POST', body: form });
     setAccessToken(res.accessToken);
+    localStorage.setItem('pb_user_has_session', '1');
     setUser(res.user);
     return res;
   };
@@ -64,6 +70,7 @@ export function AuthProvider({ children }) {
   const googleLogin = async (idToken) => {
     const res = await apiRequest('/auth/google', { method: 'POST', body: { idToken } });
     setAccessToken(res.accessToken);
+    localStorage.setItem('pb_user_has_session', '1');
     setUser(res.user);
     return res;
   };
@@ -103,6 +110,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Ignore logout network error
     } finally {
+      localStorage.removeItem('pb_user_has_session');
       setAccessToken(null);
       setUser(null);
     }

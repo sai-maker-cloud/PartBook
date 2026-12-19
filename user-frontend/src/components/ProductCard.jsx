@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Check, Plus } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Check, Plus, Zap } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 
 export function StockBadge({ stock, threshold = 5 }) {
@@ -26,8 +26,10 @@ export function StockBadge({ stock, threshold = 5 }) {
 }
 
 export default function ProductCard({ product }) {
-  const { addToCart } = useCart();
+  const navigate = useNavigate();
+  const { cart, addToCart } = useCart();
   const [adding, setAdding] = useState(false);
+  const [buying, setBuying] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -49,6 +51,26 @@ export default function ProductCard({ product }) {
       setErrorMsg(err.message);
     } finally {
       setAdding(false);
+    }
+  };
+
+  const handleBuyNow = async () => {
+    setErrorMsg('');
+    setBuying(true);
+    try {
+      const existing = cart.items?.find((item) => item.productId === product._id);
+      if (existing && existing.quantity >= product.stock) {
+        navigate('/cart');
+        return;
+      }
+      const res = await addToCart(product._id, 1);
+      if (res.ok) {
+        navigate('/cart');
+      }
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setBuying(false);
     }
   };
 
@@ -106,23 +128,40 @@ export default function ProductCard({ product }) {
 
           {errorMsg && <p className="text-[11px] text-black bg-[#F8F9FA] border border-black px-2 py-1 mb-2">{errorMsg}</p>}
 
-          <button
-            type="button"
-            disabled={product.stock <= 0 || adding}
-            onClick={handleQuickAdd}
-            className="w-full pb-btn-primary py-2 text-[11px] sm:text-xs gap-1.5 px-2"
-          >
-            {addedFeedback ? (
-              <>
-                <Check className="w-3.5 h-3.5" /> Added to Cart
-              </>
-            ) : (
-              <>
-                <Plus className="w-3.5 h-3.5" />
-                {product.stock <= 0 ? 'Out of Stock' : adding ? 'Adding...' : 'Quick Add to Cart'}
-              </>
-            )}
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              disabled={product.stock <= 0 || adding || buying}
+              onClick={handleQuickAdd}
+              aria-label="Add to Cart"
+              className="w-full pb-btn-secondary py-2 px-1.5 text-[11px] gap-1 whitespace-nowrap"
+            >
+              {addedFeedback ? (
+                <>
+                  <Check className="w-3 h-3 shrink-0" /> Added
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3 h-3 shrink-0" />
+                  <span className="min-[440px]:hidden">
+                    {product.stock <= 0 ? 'None' : adding ? '...' : 'Add'}
+                  </span>
+                  <span className="hidden min-[440px]:inline">
+                    {product.stock <= 0 ? 'No Stock' : adding ? 'Adding...' : 'Add to Cart'}
+                  </span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              disabled={product.stock <= 0 || adding || buying}
+              onClick={handleBuyNow}
+              className="w-full pb-btn-primary py-2 px-1.5 text-[11px] gap-1 whitespace-nowrap"
+            >
+              <Zap className="w-3 h-3 shrink-0" />
+              <span>{product.stock <= 0 ? 'No Stock' : buying ? 'Buying...' : 'Buy Now'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

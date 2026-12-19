@@ -60,6 +60,11 @@ const mysqlUrlDb = parsedMysqlUrl?.pathname?.replace(/^\//, '') || '';
 const rawGmailUser = (process.env.GMAIL_USER || '').trim();
 const rawGmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
 const rawAdminNotificationEmail = (process.env.ADMIN_NOTIFICATION_EMAIL || '').trim();
+const rawSmtpHost = (process.env.SMTP_HOST || '').trim();
+const rawSmtpUser = (process.env.SMTP_USER || '').trim();
+const rawSmtpPass = (process.env.SMTP_PASS || '').trim();
+const rawEmailFrom = (process.env.EMAIL_FROM || '').trim();
+const rawEmailFromName = (process.env.EMAIL_FROM_NAME || 'Partbook').trim();
 const isPlaceholderGmailUser =
   !rawGmailUser ||
   rawGmailUser === 'your-store-email@gmail.com' ||
@@ -161,6 +166,13 @@ export const env = {
   },
 
   email: {
+    smtpHost: isTest ? '' : rawSmtpHost,
+    smtpPort: Number(process.env.SMTP_PORT || 587),
+    smtpSecure: process.env.SMTP_SECURE === 'true',
+    smtpUser: isTest ? '' : rawSmtpUser,
+    smtpPass: isTest ? '' : rawSmtpPass,
+    fromAddress: isTest ? '' : rawEmailFrom || (isPlaceholderGmailUser ? '' : rawGmailUser),
+    fromName: rawEmailFromName || 'Partbook',
     gmailUser: isTest || isPlaceholderGmailUser ? '' : rawGmailUser,
     gmailAppPassword: isTest || isPlaceholderGmailPass ? '' : rawGmailAppPassword,
     adminNotificationEmail:
@@ -168,9 +180,7 @@ export const env = {
         ? 'admin@partbook.example.com'
         : rawAdminNotificationEmail && !rawAdminNotificationEmail.endsWith('.example.com')
           ? rawAdminNotificationEmail
-          : isPlaceholderGmailUser
-            ? 'admin@partbook.example.com'
-            : rawGmailUser
+          : rawEmailFrom || (isPlaceholderGmailUser ? 'admin@partbook.example.com' : rawGmailUser)
   },
 
   media: {

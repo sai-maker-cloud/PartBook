@@ -65,22 +65,9 @@ export async function issueEmailOtp({
     maxAttempts: OTP_CONFIG.MAX_ATTEMPTS
   });
 
-  let deliveryMode = 'sandbox';
-  let emailSent = false;
-  let emailError = null;
-
-  try {
-    const info = await sendVerificationOtpEmail({ userEmail, userName, otp, purpose });
-    deliveryMode = info?.deliveryMode || 'sandbox';
-    emailSent = deliveryMode === 'smtp';
-  } catch (err) {
-    if (env.nodeEnv === 'production') {
-      throw err;
-    }
-    emailError = err.message;
-    deliveryMode = 'dev_fallback';
-    console.warn(`[Partbook Email OTP Warning] Could not send via Gmail (${err.message}). Dev preview OTP: ${otp}`);
-  }
+  const info = await sendVerificationOtpEmail({ userEmail, userName, otp, purpose });
+  const deliveryMode = info?.deliveryMode || 'sandbox';
+  const emailSent = deliveryMode === 'smtp';
 
   return {
     otpId: record.id,
@@ -88,9 +75,7 @@ export async function issueEmailOtp({
     maskedEmail: maskEmail(userEmail),
     provider: deliveryMode === 'smtp' ? 'gmail' : deliveryMode,
     emailSent,
-    deliveryMode,
-    ...(emailError ? { emailError } : {}),
-    ...(env.nodeEnv !== 'production' ? { devOtpPreview: otp } : {})
+    deliveryMode
   };
 }
 
@@ -115,19 +100,10 @@ export async function issuePasswordResetOtp({ user, sendEmailFn }) {
   });
 
   if (sendEmailFn) {
-    try {
-      await sendEmailFn({ userEmail: user.email, userName: user.fullName, otp });
-    } catch (err) {
-      if (env.nodeEnv === 'production') {
-        throw err;
-      }
-      console.warn(`[Partbook Password Reset Warning] Could not send via Gmail (${err.message}). Dev OTP: ${otp}`);
-    }
+    await sendEmailFn({ userEmail: user.email, userName: user.fullName, otp });
   }
 
-  return {
-    ...(env.nodeEnv !== 'production' ? { devOtpPreview: otp } : {})
-  };
+  return { sent: true };
 }
 
 export async function verifyEmailOtp({ userId, otp, purpose = 'registration' }) {

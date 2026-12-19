@@ -20,13 +20,17 @@ export function AdminAuthProvider({ children }) {
       if (getAdminToken()) {
         const res = await adminApi('/admin/auth/me');
         setAdmin(res.admin);
-      } else {
+        localStorage.setItem('pb_admin_has_session', '1');
+      } else if (localStorage.getItem('pb_admin_has_session') === '1') {
         const refreshed = await tryRefreshAdminSession();
         if (refreshed?.admin) {
           setAdmin(refreshed.admin);
+        } else {
+          localStorage.removeItem('pb_admin_has_session');
         }
       }
     } catch {
+      localStorage.removeItem('pb_admin_has_session');
       setAdminToken(null);
       setAdmin(null);
     } finally {
@@ -44,6 +48,7 @@ export function AdminAuthProvider({ children }) {
       body: { email, password }
     });
     setAdminToken(res.accessToken);
+    localStorage.setItem('pb_admin_has_session', '1');
     setAdmin(res.admin);
     return res;
   };
@@ -54,6 +59,7 @@ export function AdminAuthProvider({ children }) {
     } catch {
       // Ignore network errors on logout
     } finally {
+      localStorage.removeItem('pb_admin_has_session');
       setAdminToken(null);
       setAdmin(null);
     }

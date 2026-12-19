@@ -4,11 +4,36 @@ import { env } from '../config/env.js';
 let cachedTransporter = null;
 let cachedPortMode = '465';
 
-export function isGmailSmtpConfigured() {
-  return Boolean(env.email.gmailUser && env.email.gmailAppPassword);
+function isCustomSmtpConfigured() {
+  return Boolean(env.email.smtpHost && env.email.smtpUser && env.email.smtpPass);
 }
 
-function createGmailTransporter(portMode = '465') {
+export function isGmailSmtpConfigured() {
+  return Boolean(
+    isCustomSmtpConfigured() || (env.email.gmailUser && env.email.gmailAppPassword)
+  );
+}
+
+function createSmtpTransporter(portMode = '465') {
+  if (isCustomSmtpConfigured()) {
+    const port = Number(env.email.smtpPort || 587);
+    const secure = Boolean(env.email.smtpSecure || port === 465);
+    return nodemailer.createTransport({
+      host: env.email.smtpHost,
+      port,
+      secure,
+      requireTLS: !secure,
+      family: 4,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+      auth: {
+        user: env.email.smtpUser,
+        pass: env.email.smtpPass
+      }
+    });
+  }
+
   const useStartTls = portMode === '587';
   return nodemailer.createTransport({
     host: 'smtp.gmail.com',
@@ -31,8 +56,9 @@ function getTransporter(portMode = cachedPortMode) {
 
   if (isGmailSmtpConfigured()) {
     cachedPortMode = portMode;
-    cachedTransporter = createGmailTransporter(portMode);
+    cachedTransporter = createSmtpTransporter(portMode);
   } else {
+    cachedPortMode = 'sandbox';
     cachedTransporter = nodemailer.createTransport({
       jsonTransport: true
     });
@@ -50,9 +76,29 @@ function isRetryableNetworkError(err) {
 export async function verifyEmailTransport() {
   if (!isGmailSmtpConfigured()) {
     console.info(
-      '[Partbook Email] Running in Sandbox mode (configure GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env for real Gmail delivery).'
+      '[Partbook Email] Running in Sandbox mode (configure SMTP_* or GMAIL_USER + GMAIL_APP_PASSWORD in backend/.env).'
     );
     return { configured: false, verified: false, mode: 'sandbox' };
+  }
+
+  if (isCustomSmtpConfigured()) {
+    try {
+      await getTransporter('custom').verify();
+      console.info(
+        `[Partbook Email] Custom SMTP (${env.email.smtpHost}:${env.email.smtpPort}) verified and ready.`
+      );
+      return {
+        configured: true,
+        verified: true,
+        mode: 'smtp',
+        host: env.email.smtpHost,
+        port: env.email.smtpPort
+      };
+    } catch (err) {
+      cachedTransporter = null;
+      console.error('[Partbook Email Warning] Custom SMTP verification failed:', err.message);
+      return { configured: true, verified: false, mode: 'smtp', error: err.message };
+    }
   }
 
   try {
@@ -99,55 +145,70 @@ function parseMetadataSnapshot(raw) {
   return raw;
 }
 
-function wrapMonochromeTemplate({ title, subtitle, bodyHtml, ctaLabel, ctaUrl }) {
-  return `
-  <!DOCTYPE html>
-  <html>
-    <head>
-      <meta charset="utf-8" />
-      <style>
-        body { margin: 0; padding: 0; background-color: #F8F9FA; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1A1A1A; }
-        .container { max-width: 640px; margin: 24px auto; background: #FFFFFF; border: 1px solid #E5E5E5; }
-        .header { background: #000000; color: #FFFFFF; padding: 24px 28px; }
-        .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.08em; margin: 0; }
-        .sub { font-size: 12px; color: #A3A3A3; margin: 6px 0 0; }
-        .content { padding: 28px; font-size: 14px; line-height: 1.6; }
-        .title { font-size: 18px; font-weight: 700; color: #000000; margin: 0 0 12px; }
-        table { width: 100%; border-collapse: collapse; margin: 16px 0; }
-        th, td { border: 1px solid #E5E5E5; padding: 10px 12px; text-align: left; font-size: 13px; }
-        th { background: #F8F9FA; color: #000000; font-weight: 600; }
-        .btn { display: inline-block; margin-top: 16px; background: #000000; color: #FFFFFF !important; text-decoration: none; padding: 12px 22px; font-size: 13px; font-weight: 600; }
-        .footer { padding: 18px 28px; border-top: 1px solid #E5E5E5; background: #F8F9FA; font-size: 12px; color: #525252; }
-      </style>
-    </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <p class="brand">PARTBOOK</p>
-          <p class="sub">${subtitle}</p>
-        </div>
-        <div class="content">
-          <h1 class="title">${title}</h1>
-          ${bodyHtml}
-          ${ctaLabel && ctaUrl ? `<a class="btn" href="${ctaUrl}">${ctaLabel}</a>` : ''}
-        </div>
-        <div class="footer">
-          Partbook Automobile Parts Platform &bull; Automated Notification &bull; Do not reply directly to this system email.
-        </div>
-      </div>
-    </body>
-  </html>`;
+function isPublicHttpsUrl(url) {
+  return typeof url === 'string' && /^https:\/\//i.test(url.trim());
 }
 
-async function sendMail({ to, subject, html, attachments = [] }) {
+function htmlToPlainText(html) {
+  return String(html || '')
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<head[^>]*>[\s\S]*?<\/head>/gi, ' ')
+    .replace(/<tr[^>]*>/gi, '\n')
+    .replace(/<\/(p|div|h1|h2|h3|table|li)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<th[^>]*>([\s\S]*?)<\/th>/gi, '$1: ')
+    .replace(/<td[^>]*>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&bull;/g, '-')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+function wrapMonochromeTemplate({ title, subtitle, bodyHtml, ctaLabel, ctaUrl }) {
+  const showCta = Boolean(ctaLabel && isPublicHttpsUrl(ctaUrl));
+  return `<!DOCTYPE html>
+<html>
+  <body style="margin:0;padding:16px;background-color:#FFFFFF;font-family:Arial,Helvetica,sans-serif;color:#111111;font-size:14px;line-height:1.6;">
+    <div style="max-width:620px;margin:0 auto;border:1px solid #E5E5E5;padding:24px;">
+      <div style="border-bottom:2px solid #000000;padding-bottom:12px;margin-bottom:18px;">
+        <div style="font-size:18px;font-weight:700;letter-spacing:0.06em;color:#000000;">PARTBOOK</div>
+        <div style="font-size:12px;color:#525252;margin-top:2px;">${subtitle}</div>
+      </div>
+      <h2 style="font-size:17px;font-weight:700;color:#000000;margin:0 0 12px;">${title}</h2>
+      ${bodyHtml}
+      ${
+        showCta
+          ? `<p style="margin-top:18px;"><a href="${ctaUrl}" style="display:inline-block;background:#000000;color:#FFFFFF;text-decoration:none;padding:10px 18px;font-size:13px;font-weight:600;">${ctaLabel}</a></p>`
+          : ''
+      }
+      <p style="margin-top:22px;padding-top:12px;border-top:1px solid #E5E5E5;font-size:12px;color:#525252;">
+        Partbook Store - Reply directly to this email if you need any assistance with your order.
+      </p>
+    </div>
+  </body>
+</html>`;
+}
+
+async function sendMail({ to, subject, html, text = '', attachments = [] }) {
   if (!to || !String(to).includes('@')) {
     throw new Error(`Invalid recipient email address: ${to || 'empty'}`);
   }
 
   const smtpConfigured = isGmailSmtpConfigured();
-  const fromAddress = env.email.gmailUser
-    ? `"Partbook" <${env.email.gmailUser}>`
+  const senderEmail = env.email.fromAddress || env.email.gmailUser;
+  const senderName = env.email.fromName || 'Partbook';
+  const fromAddress = senderEmail
+    ? `"${senderName}" <${senderEmail}>`
     : '"Partbook" <no-reply@partbook.local>';
+  const plainText = (text && text.trim()) || htmlToPlainText(html);
 
   const normalizedAttachments = (attachments || [])
     .filter((att) => att && att.content)
@@ -159,18 +220,20 @@ async function sendMail({ to, subject, html, attachments = [] }) {
 
   const mailOptions = {
     from: fromAddress,
+    ...(senderEmail ? { replyTo: senderEmail } : {}),
     to,
     subject,
+    text: plainText,
     html,
     attachments: normalizedAttachments
   };
 
   let info;
   try {
-    info = await getTransporter().sendMail(mailOptions);
+    info = await getTransporter(isCustomSmtpConfigured() ? 'custom' : cachedPortMode).sendMail(mailOptions);
   } catch (err) {
     cachedTransporter = null;
-    if (smtpConfigured && isRetryableNetworkError(err)) {
+    if (smtpConfigured && !isCustomSmtpConfigured() && isRetryableNetworkError(err)) {
       const altPort = cachedPortMode === '465' ? '587' : '465';
       try {
         info = await getTransporter(altPort).sendMail(mailOptions);
@@ -274,7 +337,7 @@ export async function sendOrderConfirmationEmail({
 
   return sendMail({
     to: userEmail,
-    subject: `[Partbook] Order Confirmed (${order.orderNumber}) — INR ${Number(order.grandTotal).toFixed(2)} Paid`,
+    subject: `Partbook Order Confirmed (${order.orderNumber}) - INR ${Number(order.grandTotal).toFixed(2)} Paid`,
     html,
     attachments: pdfBuffer
       ? [
@@ -495,48 +558,55 @@ export async function sendVerificationOtpEmail({
   purpose = 'registration'
 }) {
   const purposeLabelMap = {
-    registration: 'Account Registration Verification',
-    google_onboarding: 'Google Profile Setup Verification',
-    mobile_update: 'Account Contact Verification',
-    login_2fa: 'Account Sign-In Verification'
+    registration: 'account registration',
+    google_onboarding: 'profile setup',
+    mobile_update: 'account verification',
+    login_2fa: 'sign-in verification'
   };
-  const purposeLabel = purposeLabelMap[purpose] || 'Account Verification';
+  const purposeLabel = purposeLabelMap[purpose] || 'account verification';
 
-  const html = wrapMonochromeTemplate({
-    title: 'Your Partbook Verification OTP',
-    subtitle: `EMAIL 2FA — ${purposeLabel.toUpperCase()}`,
-    bodyHtml: `
-      <p>Hello <strong>${escapeHtml(userName)}</strong>,</p>
-      <p>Use the 6-digit verification code below to complete your <strong>${escapeHtml(purposeLabel)}</strong> on Partbook. This code expires in <strong>5 minutes</strong> and allows at most 3 attempts.</p>
-      <div style="margin:20px 0;padding:16px;border:1px solid #000000;background:#F8F9FA;text-align:center;font-size:24px;font-weight:700;letter-spacing:0.35em;">
-        ${escapeHtml(otp)}
-      </div>
-      <p>Do not share this code with anyone. If you did not request this verification, you can safely ignore this email.</p>`
-  });
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#111111;font-size:14px;line-height:1.6;max-width:520px;">
+  <p>Hi ${escapeHtml(userName)},</p>
+  <p>Use this 6-digit code to finish your Partbook ${escapeHtml(purposeLabel)}:</p>
+  <p style="font-size:24px;font-weight:700;letter-spacing:6px;margin:16px 0;color:#000000;">${escapeHtml(otp)}</p>
+  <p>This code expires in 5 minutes and allows up to 3 attempts.</p>
+  <p style="color:#525252;font-size:13px;">If you did not sign up on Partbook, you can ignore this email.</p>
+  <p style="color:#525252;font-size:13px;">— Partbook</p>
+</div>`;
+
+  const plainText = [
+    `Hi ${userName},`,
+    '',
+    `Use this 6-digit code to finish your Partbook ${purposeLabel}: ${otp}`,
+    '',
+    'This code expires in 5 minutes and allows up to 3 attempts.',
+    'If you did not sign up on Partbook, you can ignore this email.',
+    '',
+    '— Partbook'
+  ].join('\n');
 
   return sendMail({
     to: userEmail,
-    subject: `[Partbook] Verification OTP: ${otp}`,
+    subject: `Partbook verification code: ${otp}`,
+    text: plainText,
     html
   });
 }
 
 export async function sendPasswordResetOtpEmail({ userEmail, userName, otp }) {
-  const html = wrapMonochromeTemplate({
-    title: 'Password Reset Verification Code',
-    subtitle: 'ACCOUNT SECURITY',
-    bodyHtml: `
-      <p>Hello <strong>${escapeHtml(userName)}</strong>,</p>
-      <p>Use the 6-digit verification code below to reset your Partbook password. This code expires in <strong>5 minutes</strong> and allows at most 3 attempts.</p>
-      <div style="margin:20px 0;padding:16px;border:1px solid #000000;background:#F8F9FA;text-align:center;font-size:24px;font-weight:700;letter-spacing:0.35em;">
-        ${escapeHtml(otp)}
-      </div>
-      <p>If you did not request a password reset, ignore this email and consider changing your password.</p>`
-  });
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#111111;font-size:14px;line-height:1.6;max-width:520px;">
+  <p>Hi ${escapeHtml(userName || 'Customer')},</p>
+  <p>Use this 6-digit code to reset your Partbook password:</p>
+  <p style="font-size:24px;font-weight:700;letter-spacing:6px;margin:16px 0;color:#000000;">${escapeHtml(otp)}</p>
+  <p>This code expires in 5 minutes.</p>
+  <p style="color:#525252;font-size:13px;">If you did not request a password reset, you can ignore this email.</p>
+  <p style="color:#525252;font-size:13px;">— Partbook</p>
+</div>`;
 
   return sendMail({
     to: userEmail,
-    subject: '[Partbook] Password Reset Code',
+    subject: `Partbook password reset code: ${otp}`,
+    text: `Hi ${userName || 'Customer'},\n\nUse this 6-digit code to reset your Partbook password: ${otp}\n\nThis code expires in 5 minutes.\n\n— Partbook`,
     html
   });
 }

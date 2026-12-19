@@ -357,26 +357,29 @@ describe('Payments & PDF Order Report Generation', () => {
     });
 
     expect(issued.maskedEmail).toBe('ra***@gmail.com');
-    expect(issued.devOtpPreview).toMatch(/^\d{6}$/);
+    expect(issued.devOtpPreview).toBeUndefined();
     expect(mailSpy).toHaveBeenCalledTimes(1);
+    const sentOtp = mailSpy.mock.calls[0][0].otp;
+    expect(sentOtp).toMatch(/^\d{6}$/);
 
     const directMail = await sendVerificationOtpEmail({
       userEmail: 'rajesh@gmail.com',
       userName: 'Rajesh Sharma',
-      otp: issued.devOtpPreview,
+      otp: sentOtp,
       purpose: 'registration'
     });
     const parsed = JSON.parse(directMail.message);
     expect(parsed.to[0].address).toBe('rajesh@gmail.com');
-    expect(parsed.subject).toContain(issued.devOtpPreview);
-    expect(parsed.html).toContain(issued.devOtpPreview);
+    expect(parsed.subject).toContain(sentOtp);
+    expect(parsed.text).toContain(sentOtp);
+    expect(parsed.html).toContain(sentOtp);
 
     vi.spyOn(OtpVerification, 'findOne').mockResolvedValueOnce(savedRecord);
     const userUpdateSpy = vi.spyOn(User, 'update').mockResolvedValueOnce([1]);
 
     const verified = await verifyEmailOtp({
       userId: 91,
-      otp: issued.devOtpPreview,
+      otp: sentOtp,
       purpose: 'registration'
     });
     expect(verified.ok).toBe(true);

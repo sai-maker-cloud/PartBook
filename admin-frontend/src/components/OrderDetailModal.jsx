@@ -58,7 +58,7 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="border border-[#E5E5E5] p-3.5 bg-[#F8F9FA]">
-              <p className="font-bold uppercase tracking-wider mb-1.5">Customer &amp; Delivery Shop</p>
+              <p className="font-bold uppercase tracking-wider mb-1.5">Customer &amp; Delivery Address</p>
               <p className="font-semibold">{order.customerNameSnapshot}</p>
               <p className="text-[#525252]">{order.customerEmail}</p>
               <p className="text-[#525252]">Mobile: {order.customerMobile}</p>
