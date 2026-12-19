@@ -184,10 +184,10 @@ export const env = {
   },
 
   media: {
-    provider: process.env.MEDIA_STORAGE_PROVIDER || 'local',
-    cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
-    cloudinaryApiKey: process.env.CLOUDINARY_API_KEY || '',
-    cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET || '',
+    provider: isTest ? 'local' : (process.env.MEDIA_STORAGE_PROVIDER || 'local').trim().toLowerCase(),
+    cloudinaryCloudName: isTest ? '' : (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+    cloudinaryApiKey: isTest ? '' : (process.env.CLOUDINARY_API_KEY || '').trim(),
+    cloudinaryApiSecret: isTest ? '' : (process.env.CLOUDINARY_API_SECRET || '').trim(),
     awsRegion: process.env.AWS_REGION || 'ap-south-1',
     awsAccessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
     awsSecretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || '',

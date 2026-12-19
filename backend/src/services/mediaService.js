@@ -17,18 +17,39 @@ const ALLOWED_MIME_TYPES = {
   'image/webp': 'webp'
 };
 
-if (
-  env.media.provider === 'cloudinary' &&
-  env.media.cloudinaryCloudName &&
-  env.media.cloudinaryApiKey &&
-  env.media.cloudinaryApiSecret
-) {
+function isCloudinaryConfigured() {
+  return Boolean(
+    env.media.provider === 'cloudinary' &&
+      env.media.cloudinaryCloudName &&
+      env.media.cloudinaryApiKey &&
+      env.media.cloudinaryApiSecret
+  );
+}
+
+if (isCloudinaryConfigured()) {
   cloudinary.config({
     cloud_name: env.media.cloudinaryCloudName,
     api_key: env.media.cloudinaryApiKey,
     api_secret: env.media.cloudinaryApiSecret,
     secure: true
   });
+}
+
+export async function verifyMediaStorage() {
+  if (!isCloudinaryConfigured()) {
+    console.info(`[Partbook Media] Using ${env.media.provider} storage.`);
+    return { provider: env.media.provider, verified: true };
+  }
+  try {
+    await cloudinary.api.ping();
+    console.info(
+      `[Partbook Media] Cloudinary storage verified and ready (cloud: ${env.media.cloudinaryCloudName}).`
+    );
+    return { provider: 'cloudinary', verified: true };
+  } catch (err) {
+    console.error('[Partbook Media Warning] Cloudinary verification failed:', err.message);
+    return { provider: 'cloudinary', verified: false, error: err.message };
+  }
 }
 
 function getS3Client() {
@@ -86,11 +107,7 @@ export async function uploadImageBuffer(buffer, mimetype, folder = 'parts', sour
   }
   const safeExt = ALLOWED_MIME_TYPES[detectedMime];
 
-  if (
-    env.media.provider === 'cloudinary' &&
-    env.media.cloudinaryCloudName &&
-    env.media.cloudinaryApiKey
-  ) {
+  if (isCloudinaryConfigured()) {
     const result = await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         {
@@ -159,11 +176,7 @@ export async function uploadBase64CameraImage(dataUrl, folder = 'parts') {
 export async function deleteMediaAsset(publicId) {
   if (!publicId) return;
   try {
-    if (
-      env.media.provider === 'cloudinary' &&
-      env.media.cloudinaryCloudName &&
-      env.media.cloudinaryApiKey
-    ) {
+    if (isCloudinaryConfigured()) {
       await cloudinary.uploader.destroy(publicId);
       return;
     }

@@ -7,6 +7,7 @@ import { connectMySQL } from './config/mysql.js';
 import { sequelize } from './models/mysql/index.js';
 import { createApp } from './app.js';
 import { verifyEmailTransport } from './services/emailService.js';
+import { verifyMediaStorage } from './services/mediaService.js';
 
 async function startServer() {
   await connectMySQL();
@@ -37,6 +38,7 @@ async function startServer() {
   server.listen(env.port, () => {
     console.log(`[Partbook] HTTP API listening on port ${env.port} (${env.nodeEnv})`);
     verifyEmailTransport().catch(() => {});
+    verifyMediaStorage().catch(() => {});
   });
   return server;
 }
