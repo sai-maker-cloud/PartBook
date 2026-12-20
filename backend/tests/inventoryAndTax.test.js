@@ -1,11 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { calculateOrderTotals } from '../src/services/taxService.js';
-import { isWithinReturnWindow } from '../src/controllers/returnController.js';
 import { Product } from '../src/models/mongo/Product.js';
 import { StockHistory } from '../src/models/mongo/StockHistory.js';
 import { deductOrderStock, InsufficientStockError } from '../src/services/inventoryService.js';
 
-describe('Commerce: GST Calculation, 7-Day Return Window & Atomic Stock Deduction', () => {
+describe('Commerce: GST Calculation & Atomic Stock Deduction', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -53,15 +52,6 @@ describe('Commerce: GST Calculation, 7-Day Return Window & Atomic Stock Deductio
     expect(secondTotals.taxTotal).toBe(704);
     expect(secondTotals.shippingFee).toBe(0);
     expect(secondTotals.grandTotal).toBe(3504);
-  });
-
-  it('enforces the 7-day post-completion return window', () => {
-    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-    const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
-
-    expect(isWithinReturnWindow(twoDaysAgo, 7)).toBe(true);
-    expect(isWithinReturnWindow(eightDaysAgo, 7)).toBe(false);
-    expect(isWithinReturnWindow(null, 7)).toBe(false);
   });
 
   it('deducts stock atomically and rolls back previous items if any item lacks stock', async () => {

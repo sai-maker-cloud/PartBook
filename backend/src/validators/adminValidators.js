@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ORDER_STATUSES, PART_REQUEST_STATUSES, RETURN_STATUSES } from '../config/constants.js';
+import { ORDER_STATUSES, PART_REQUEST_STATUSES } from '../config/constants.js';
 
 export const adminLoginSchema = z.object({
   email: z.string().trim().email(),
@@ -16,11 +16,6 @@ export const updateOrderStatusSchema = z.object({
 export const updatePartRequestStatusSchema = z.object({
   status: z.enum(PART_REQUEST_STATUSES),
   linkedProductId: z.string().regex(/^[0-9a-fA-F]{24}$/).nullable().optional(),
-  adminNotes: z.string().trim().max(1000).optional()
-});
-
-export const updateReturnStatusSchema = z.object({
-  status: z.enum(RETURN_STATUSES),
   adminNotes: z.string().trim().max(1000).optional()
 });
 

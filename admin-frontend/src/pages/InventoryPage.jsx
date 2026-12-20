@@ -96,6 +96,13 @@ export default function InventoryPage() {
                 </tr>
               );
             })}
+            {products.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-[#525252]">
+                  No inventory items yet. Add products under <strong>Parts &amp; Camera Add</strong>.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -130,6 +137,13 @@ export default function InventoryPage() {
                   <td className="p-2.5 text-[#525252]">{h.note}</td>
                 </tr>
               ))}
+              {history.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-6 text-center text-[#525252]">
+                    No stock movement records yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

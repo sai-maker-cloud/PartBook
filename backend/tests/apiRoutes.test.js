@@ -2,13 +2,11 @@ import request from 'supertest';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
-import { Admin, AuditLog, Order, ReturnTicket, User } from '../src/models/mysql/index.js';
+import { Admin, AuditLog, User } from '../src/models/mysql/index.js';
 import { PartRequest } from '../src/models/mongo/PartRequest.js';
 import { Product } from '../src/models/mongo/Product.js';
 import { StockHistory } from '../src/models/mongo/StockHistory.js';
-import * as emailService from '../src/services/emailService.js';
 import { sendAdminPartRequestEmail, sendRequestedPartAvailableEmail } from '../src/services/emailService.js';
-import * as mediaService from '../src/services/mediaService.js';
 import { signAdminAccessToken, signUserAccessToken } from '../src/services/tokenService.js';
 import { completeOnboardingSchema, registerSchema } from '../src/validators/authValidators.js';
 import { createPartRequestSchema } from '../src/validators/cartOrderValidators.js';
@@ -364,145 +362,5 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
       })
     );
     expect(res.body.product.partNumber).toBe('PN-9864-KIT');
-  });
-
-  it('enforces mandatory defect proof photo, blocks duplicate active return tickets, and notifies Admin/User via email', async () => {
-    vi.spyOn(User, 'findByPk').mockResolvedValue({
-      id: 7,
-      fullName: 'Rajesh Sharma',
-      email: 'customer@gmail.com',
-      isVerified: true,
-      isActive: true,
-      shopAddressEncrypted: 'v1:encrypted'
-    });
-    vi.spyOn(Admin, 'findByPk').mockResolvedValue({
-      id: 1,
-      email: 'admin@partbook.com',
-      role: 'super_admin',
-      isActive: true
-    });
-
-    const userToken = signUserAccessToken({
-      id: 7,
-      email: 'customer@gmail.com',
-      isVerified: true
-    });
-    const adminToken = signAdminAccessToken({
-      id: 1,
-      email: 'admin@partbook.com',
-      role: 'super_admin'
-    });
-
-    const completedOrder = {
-      id: 88,
-      userId: 7,
-      orderNumber: 'PB-20261220-RET01',
-      customerNameSnapshot: 'Rajesh Sharma',
-      customerEmail: 'customer@gmail.com',
-      status: 'Completed',
-      completedAt: new Date(),
-      items: [{ id: 12, partName: 'Brembo Brake Pad Set', sku: 'PB-BRK-01', quantity: 1 }]
-    };
-
-    // 1. Missing defect proof photo -> 400
-    vi.spyOn(Order, 'findOne').mockResolvedValueOnce(completedOrder);
-    const missingPhotoRes = await request(app)
-      .post('/api/returns')
-      .set('Authorization', `Bearer ${userToken}`)
-      .field('orderId', '88')
-      .field('orderItemId', '12')
-      .field('type', 'replacement')
-      .field('reason', 'Damaged / Broken on arrival')
-      .field('description', 'Brake pad backing plate arrived cracked inside box.');
-    expect(missingPhotoRes.status).toBe(400);
-    expect(missingPhotoRes.body.message).toContain('proof photo');
-
-    const onePixelPng = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-      'base64'
-    );
-
-    // 2. Duplicate active ticket -> 409
-    vi.spyOn(Order, 'findOne').mockResolvedValueOnce(completedOrder);
-    vi.spyOn(ReturnTicket, 'findOne').mockResolvedValueOnce({
-      id: 500,
-      ticketNumber: 'RET-PB-EXIST1',
-      status: 'Requested'
-    });
-    const dupRes = await request(app)
-      .post('/api/returns')
-      .set('Authorization', `Bearer ${userToken}`)
-      .field('orderId', '88')
-      .field('orderItemId', '12')
-      .field('type', 'replacement')
-      .field('reason', 'Damaged / Broken on arrival')
-      .field('description', 'Brake pad backing plate arrived cracked inside box.')
-      .attach('evidence', onePixelPng, { filename: 'defect.png', contentType: 'image/png' });
-    expect(dupRes.status).toBe(409);
-    expect(dupRes.body.message).toContain('RET-PB-EXIST1');
-
-    // 3. Valid defect return with photo -> 201 + uploads proof + emails admin
-    vi.spyOn(Order, 'findOne').mockResolvedValueOnce(completedOrder);
-    vi.spyOn(ReturnTicket, 'findOne').mockResolvedValueOnce(null);
-    const uploadSpy = vi
-      .spyOn(mediaService, 'uploadImageBuffer')
-      .mockResolvedValueOnce({ url: 'https://res.cloudinary.com/demo/image/upload/defect1.png' });
-    const createTicketSpy = vi.spyOn(ReturnTicket, 'create').mockImplementationOnce(async (data) => ({
-      id: 501,
-      ...data
-    }));
-    const adminMailSpy = vi
-      .spyOn(emailService, 'sendAdminReturnTicketEmail')
-      .mockResolvedValueOnce({ deliverySent: true });
-
-    const okRes = await request(app)
-      .post('/api/returns')
-      .set('Authorization', `Bearer ${userToken}`)
-      .field('orderId', '88')
-      .field('orderItemId', '12')
-      .field('type', 'replacement')
-      .field('reason', 'Damaged / Broken on arrival')
-      .field('description', 'Brake pad backing plate arrived cracked inside box.')
-      .attach('evidence', onePixelPng, { filename: 'defect.png', contentType: 'image/png' });
-
-    expect(okRes.status).toBe(201);
-    expect(uploadSpy).toHaveBeenCalledTimes(1);
-    expect(createTicketSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        orderId: 88,
-        orderItemId: 12,
-        evidenceUrls: ['https://res.cloudinary.com/demo/image/upload/defect1.png'],
-        status: 'Requested'
-      })
-    );
-    expect(adminMailSpy).toHaveBeenCalledTimes(1);
-
-    // 4. Admin updates return status -> notifies customer
-    const mockTicket = {
-      id: 501,
-      ticketNumber: 'RET-PB-TEST99',
-      status: 'Requested',
-      adminNotes: '',
-      order: completedOrder,
-      orderItem: completedOrder.items[0],
-      update: vi.fn(async function update(patch) {
-        Object.assign(this, patch);
-        return this;
-      })
-    };
-    vi.spyOn(ReturnTicket, 'findByPk').mockResolvedValueOnce(mockTicket);
-    vi.spyOn(AuditLog, 'create').mockResolvedValueOnce({});
-    const userMailSpy = vi
-      .spyOn(emailService, 'sendReturnTicketUpdateEmail')
-      .mockResolvedValueOnce({ deliverySent: true });
-
-    const patchRes = await request(app)
-      .patch('/api/admin/returns/501/status')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: 'Approved', adminNotes: 'Replacement unit dispatched today.' });
-
-    expect(patchRes.status).toBe(200);
-    expect(mockTicket.status).toBe('Approved');
-    expect(userMailSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -7,7 +7,6 @@ import { CartItem } from './CartItem.js';
 import { Order } from './Order.js';
 import { OrderItem } from './OrderItem.js';
 import { Payment } from './Payment.js';
-import { ReturnTicket } from './ReturnTicket.js';
 import { AuditLog } from './AuditLog.js';
 import { UserAddress } from './UserAddress.js';
 import { UserVehicle } from './UserVehicle.js';
@@ -29,13 +28,6 @@ Order.hasMany(Payment, { foreignKey: 'orderId', as: 'payments' });
 Payment.belongsTo(Order, { foreignKey: 'orderId', as: 'order' });
 User.hasMany(Payment, { foreignKey: 'userId', as: 'payments' });
 Payment.belongsTo(User, { foreignKey: 'userId', as: 'user' });
-
-Order.hasMany(ReturnTicket, { foreignKey: 'orderId', as: 'returns' });
-ReturnTicket.belongsTo(Order, { foreignKey: 'orderId', as: 'order' });
-OrderItem.hasMany(ReturnTicket, { foreignKey: 'orderItemId', as: 'returns' });
-ReturnTicket.belongsTo(OrderItem, { foreignKey: 'orderItemId', as: 'orderItem' });
-User.hasMany(ReturnTicket, { foreignKey: 'userId', as: 'returns' });
-ReturnTicket.belongsTo(User, { foreignKey: 'userId', as: 'user' });
 
 Admin.hasMany(AuditLog, { foreignKey: 'adminId', as: 'auditLogs' });
 AuditLog.belongsTo(Admin, { foreignKey: 'adminId', as: 'admin' });
@@ -59,7 +51,6 @@ export {
   Order,
   OrderItem,
   Payment,
-  ReturnTicket,
   AuditLog,
   UserAddress,
   UserVehicle

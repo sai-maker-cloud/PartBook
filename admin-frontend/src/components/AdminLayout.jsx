@@ -9,7 +9,6 @@ import {
   Menu,
   Package,
   Percent,
-  RotateCcw,
   Users,
   Wrench,
   X
@@ -22,7 +21,6 @@ const NAV_ITEMS = [
   { to: '/inventory', label: 'Stock & Restock', icon: Boxes },
   { to: '/orders', label: 'Orders', icon: ClipboardList },
   { to: '/part-requests', label: 'Part Requests', icon: Wrench },
-  { to: '/returns', label: 'Returns', icon: RotateCcw },
   { to: '/users', label: 'Users & Admins', icon: Users },
   { to: '/tax-config', label: 'GST Tax Rates', icon: Percent },
   { to: '/audit-logs', label: 'Audit Logs', icon: FileSpreadsheet }

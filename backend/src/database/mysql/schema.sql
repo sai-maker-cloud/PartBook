@@ -1,7 +1,7 @@
 -- Partbook Relational Database Schema (MySQL 8.0+)
 -- Stores users, encrypted PII (AES-256-GCM), OTP verification records,
 -- isolated admin accounts, category GST rates, carts, orders, order items,
--- payment transactions, 7-day return tickets, and admin audit logs.
+-- payment transactions, and admin audit logs.
 
 CREATE DATABASE IF NOT EXISTS partbook_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE partbook_db;
@@ -158,28 +158,6 @@ CREATE TABLE IF NOT EXISTS payments (
   KEY idx_payments_provider_order (provider_order_id),
   CONSTRAINT fk_payments_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
   CONSTRAINT fk_payments_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS returns (
-  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  ticket_number VARCHAR(40) NOT NULL,
-  order_id BIGINT UNSIGNED NOT NULL,
-  order_item_id BIGINT UNSIGNED NULL,
-  user_id BIGINT UNSIGNED NOT NULL,
-  type ENUM('return', 'replacement') NOT NULL DEFAULT 'replacement',
-  reason VARCHAR(200) NOT NULL,
-  description TEXT NOT NULL,
-  evidence_urls JSON NULL,
-  status ENUM('Requested', 'Approved', 'Rejected', 'Completed') NOT NULL DEFAULT 'Requested',
-  admin_notes TEXT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_returns_ticket (ticket_number),
-  KEY idx_returns_order (order_id),
-  KEY idx_returns_user (user_id),
-  CONSTRAINT fk_returns_order FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
-  CONSTRAINT fk_returns_item FOREIGN KEY (order_item_id) REFERENCES order_items(id) ON DELETE SET NULL,
-  CONSTRAINT fk_returns_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS audit_logs (

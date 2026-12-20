@@ -6,7 +6,6 @@ import {
   AuditLog,
   CategoryTaxRate,
   Order,
-  ReturnTicket,
   User
 } from '../models/mysql/index.js';
 import { PartRequest } from '../models/mongo/PartRequest.js';
@@ -23,7 +22,6 @@ export async function getAdminOverviewStats(req, res, next) {
       totalProducts,
       lowStockParts,
       pendingPartRequests,
-      openReturnTickets,
       recentOrders
     ] = await Promise.all([
       Order.sum('grandTotal', {
@@ -37,7 +35,6 @@ export async function getAdminOverviewStats(req, res, next) {
       Product.countDocuments(),
       Product.countDocuments({ $expr: { $lt: ['$stock', '$lowStockThreshold'] } }),
       PartRequest.countDocuments({ status: { $in: ['Pending', 'Reviewing'] } }),
-      ReturnTicket.count({ where: { status: 'Requested' } }),
       Order.findAll({
         order: [['createdAt', 'DESC']],
         limit: 8,
@@ -62,8 +59,7 @@ export async function getAdminOverviewStats(req, res, next) {
         verifiedUsers,
         totalProducts,
         lowStockParts,
-        pendingPartRequests,
-        openReturnTickets
+        pendingPartRequests
       },
       recentOrders
     });

@@ -28,10 +28,6 @@ import {
   adminRestockProduct,
   adminUpdateProduct
 } from '../controllers/productController.js';
-import {
-  adminListReturnTickets,
-  adminUpdateReturnStatus
-} from '../controllers/returnController.js';
 import { requireSuperAdmin, verifyAdminToken } from '../middleware/authMiddleware.js';
 import { uploadImagesMiddleware } from '../middleware/uploadMiddleware.js';
 import { validateBody } from '../middleware/validateMiddleware.js';
@@ -39,7 +35,6 @@ import {
   createAdminSchema,
   updateOrderStatusSchema,
   updatePartRequestStatusSchema,
-  updateReturnStatusSchema,
   updateTaxRateSchema,
   updateUserStatusSchema
 } from '../validators/adminValidators.js';
@@ -87,9 +82,5 @@ router.patch(
   validateBody(updatePartRequestStatusSchema),
   adminUpdatePartRequest
 );
-
-// Return / Replacement Tickets
-router.get('/returns', adminListReturnTickets);
-router.patch('/returns/:id/status', validateBody(updateReturnStatusSchema), adminUpdateReturnStatus);
 
 export default router;

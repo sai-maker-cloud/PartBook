@@ -368,7 +368,7 @@ export async function generateOrderReportPdf({
           lineBreak: false
         }
       )
-      .text('Returns or replacements can be raised within 7 days of delivery.', 54, y + 68, {
+      .text('Thank you for shopping with Partbook!', 54, y + 68, {
         width: 242
       });
 

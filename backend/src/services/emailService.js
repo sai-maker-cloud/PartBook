@@ -669,8 +669,8 @@ export async function sendOrderCompletedEmail({ userEmail, order, items, pdfBuff
       <p>Hello <strong>${order.customerNameSnapshot}</strong>,</p>
       <p>Your order <strong>${order.orderNumber}</strong> has been marked <strong>Completed / Delivered</strong>.</p>
       ${buildItemsTableHtml(items)}
-      <p>Your final Order Report / Tax Invoice PDF is attached. Need to report a damaged or incorrect part? You can raise a Return or Replacement ticket within <strong>7 days</strong> of delivery.</p>`,
-    ctaLabel: 'View Order / Raise Return Ticket',
+      <p>Your final Order Report / Tax Invoice PDF is attached. Thank you for shopping with Partbook!</p>`,
+    ctaLabel: 'View Order in Dashboard',
     ctaUrl: `${env.cors.userFrontendUrl}/dashboard`
   });
 
@@ -894,69 +894,6 @@ export async function sendPasswordResetOtpEmail({ userEmail, userName, otp }) {
     to: userEmail,
     subject: `Partbook password reset code: ${otp}`,
     text: `Hi ${userName || 'Customer'},\n\nUse this 6-digit code to reset your Partbook password: ${otp}\n\nThis code expires in 5 minutes.\n\n— Partbook`,
-    html
-  });
-}
-
-export async function sendAdminReturnTicketEmail({ ticket, order, orderItem = null }) {
-  const proofLinks = Array.isArray(ticket.evidenceUrls) && ticket.evidenceUrls.length > 0
-    ? ticket.evidenceUrls
-      .map(
-        (url, idx) =>
-          `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">Proof Photo #${idx + 1}</a>`
-      )
-      .join(' | ')
-    : 'None';
-
-  const html = wrapMonochromeTemplate({
-    title: `Defect Return Request — ${escapeHtml(ticket.ticketNumber)}`,
-    subtitle: 'ADMIN RETURN / REPLACEMENT ALERT',
-    bodyHtml: `
-      <p>A customer reported a defective or incorrect part and uploaded proof photo(s).</p>
-      <table>
-        <tbody>
-          <tr><th>Ticket #</th><td>${escapeHtml(ticket.ticketNumber)}</td></tr>
-          <tr><th>Order #</th><td>${escapeHtml(order?.orderNumber || 'N/A')}</td></tr>
-          <tr><th>Customer</th><td>${escapeHtml(order?.customerNameSnapshot || 'Customer')} (${escapeHtml(order?.customerEmail || '')})</td></tr>
-          <tr><th>Affected Part</th><td>${escapeHtml(orderItem?.partName || 'Entire Order / Multiple Parts')}</td></tr>
-          <tr><th>Request Type</th><td><strong>${escapeHtml(String(ticket.type || 'replacement').toUpperCase())}</strong></td></tr>
-          <tr><th>Defect Reason</th><td>${escapeHtml(ticket.reason)}</td></tr>
-          <tr><th>Description</th><td>${escapeHtml(ticket.description)}</td></tr>
-          <tr><th>Proof Photos</th><td>${proofLinks}</td></tr>
-        </tbody>
-      </table>`,
-    ctaLabel: 'Review Return Ticket in Admin',
-    ctaUrl: `${env.cors.adminFrontendUrl}/returns`
-  });
-
-  return sendMail({
-    to: env.email.adminNotificationEmail,
-    subject: `[Partbook Admin] Defect ${String(ticket.type || 'return').toUpperCase()} Ticket ${ticket.ticketNumber} (${order?.orderNumber || ''})`,
-    html
-  });
-}
-
-export async function sendReturnTicketUpdateEmail({ userEmail, userName, ticket, order }) {
-  const html = wrapMonochromeTemplate({
-    title: `Return Request ${escapeHtml(ticket.status)} — ${escapeHtml(ticket.ticketNumber)}`,
-    subtitle: 'RETURN / REPLACEMENT UPDATE',
-    bodyHtml: `
-      <p>Hello <strong>${escapeHtml(userName || 'Customer')}</strong>,</p>
-      <p>Your ${escapeHtml(ticket.type)} request (<strong>${escapeHtml(ticket.ticketNumber)}</strong>) for order <strong>${escapeHtml(order?.orderNumber || '')}</strong> has been updated.</p>
-      <table>
-        <tbody>
-          <tr><th>Status</th><td><strong>${escapeHtml(ticket.status)}</strong></td></tr>
-          <tr><th>Reason</th><td>${escapeHtml(ticket.reason)}</td></tr>
-          ${ticket.adminNotes ? `<tr><th>Resolution Note</th><td>${escapeHtml(ticket.adminNotes)}</td></tr>` : ''}
-        </tbody>
-      </table>`,
-    ctaLabel: 'View Return Status',
-    ctaUrl: `${env.cors.userFrontendUrl}/dashboard`
-  });
-
-  return sendMail({
-    to: userEmail,
-    subject: `[Partbook] Return Ticket ${ticket.ticketNumber} — ${ticket.status}`,
     html
   });
 }

@@ -159,6 +159,13 @@ export default function ProductsPage() {
                   </td>
                 </tr>
               ))}
+              {products.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-[#525252]">
+                    No products listed yet. Click <strong>+ Add New Part</strong> to add your first real product.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

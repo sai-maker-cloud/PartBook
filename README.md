@@ -16,7 +16,7 @@ partbook/
 │   │   │   ├── mysql/schema.sql & init.js
 │   │   │   └── seed.js         # Default Admin, verified demo workshop user, GST rates, catalog
 │   │   ├── models/
-│   │   │   ├── mysql/          # User, OtpVerification, Admin, CategoryTaxRate, CartItem, Order, OrderItem, Payment, ReturnTicket, AuditLog
+│   │   │   ├── mysql/          # User, OtpVerification, Admin, CategoryTaxRate, CartItem, Order, OrderItem, Payment, AuditLog
 │   │   │   └── mongo/          # Product, StockHistory, PartRequest
 │   │   ├── middleware/         # verifyUserToken, requireVerifiedUser, verifyAdminToken, CSRF, rate limiters, Zod, HTTPS
 │   │   ├── services/           # AES-256-GCM crypto, dual JWT, SMS OTP, Google OAuth, Cloudinary/S3/Local media, atomic stock, Razorpay/Stripe, PDFKit, Nodemailer Gmail

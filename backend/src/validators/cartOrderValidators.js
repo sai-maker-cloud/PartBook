@@ -76,11 +76,3 @@ export const createPartRequestSchema = z.object({
   requiredQuantity: z.coerce.number().int().min(1).max(10000),
   description: z.string().trim().min(5).max(2000)
 });
-
-export const createReturnTicketSchema = z.object({
-  orderId: z.coerce.number().int().positive(),
-  orderItemId: z.coerce.number().int().positive().optional(),
-  type: z.enum(['return', 'replacement']).default('replacement'),
-  reason: z.string().trim().min(4).max(200),
-  description: z.string().trim().min(10).max(2000)
-});

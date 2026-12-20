@@ -31,7 +31,7 @@ export default function Footer() {
         <div>
           <p className="font-semibold uppercase tracking-wider text-black mb-2">Security &amp; Compliance</p>
           <p className="text-[#525252] leading-relaxed">
-            TLS Encrypted Channels &bull; AES-256-GCM Protected PII &bull; Verified GST Tax Invoices &bull; 7-Day Return &amp; Replacement Window
+            TLS Encrypted Channels &bull; AES-256-GCM Protected PII &bull; Verified GST Tax Invoices
           </p>
         </div>
       </div>

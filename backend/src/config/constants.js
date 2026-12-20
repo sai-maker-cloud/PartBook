@@ -30,8 +30,6 @@ export const PART_REQUEST_STATUSES = [
   'Unavailable'
 ];
 
-export const RETURN_STATUSES = ['Requested', 'Approved', 'Rejected', 'Completed'];
-
 export const PART_CATEGORIES = [
   'Engine & Drivetrain',
   'Braking System',

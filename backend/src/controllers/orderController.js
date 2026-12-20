@@ -1,5 +1,5 @@
 import { ORDER_STATUS_TRANSITIONS } from '../config/constants.js';
-import { CartItem, Order, OrderItem, Payment, ReturnTicket } from '../models/mysql/index.js';
+import { CartItem, Order, OrderItem, Payment } from '../models/mysql/index.js';
 import { Product } from '../models/mongo/Product.js';
 import { logAdminAudit } from '../services/auditService.js';
 import { decryptPII } from '../services/cryptoService.js';
@@ -72,8 +72,7 @@ export async function getMyOrders(req, res, next) {
       where: { userId: req.user.id },
       include: [
         { model: OrderItem, as: 'items' },
-        { model: Payment, as: 'payments' },
-        { model: ReturnTicket, as: 'returns' }
+        { model: Payment, as: 'payments' }
       ],
       order: [['createdAt', 'DESC']]
     });
@@ -93,8 +92,7 @@ export async function getMyOrderById(req, res, next) {
       where: { id: req.params.id, userId: req.user.id },
       include: [
         { model: OrderItem, as: 'items' },
-        { model: Payment, as: 'payments' },
-        { model: ReturnTicket, as: 'returns' }
+        { model: Payment, as: 'payments' }
       ]
     });
     if (!order) {
@@ -225,8 +223,7 @@ export async function cancelMyOrder(req, res, next) {
     await order.reload({
       include: [
         { model: OrderItem, as: 'items' },
-        { model: Payment, as: 'payments' },
-        { model: ReturnTicket, as: 'returns' }
+        { model: Payment, as: 'payments' }
       ]
     });
 
@@ -324,8 +321,7 @@ export async function adminGetOrderById(req, res, next) {
     const order = await Order.findByPk(req.params.id, {
       include: [
         { model: OrderItem, as: 'items' },
-        { model: Payment, as: 'payments' },
-        { model: ReturnTicket, as: 'returns' }
+        { model: Payment, as: 'payments' }
       ]
     });
     if (!order) {

@@ -7,7 +7,6 @@ import orderRoutes from './orderRoutes.js';
 import partRequestRoutes from './partRequestRoutes.js';
 import paymentRoutes from './paymentRoutes.js';
 import productRoutes from './productRoutes.js';
-import returnRoutes from './returnRoutes.js';
 import userAuthRoutes from './userAuthRoutes.js';
 
 const router = Router();
@@ -29,7 +28,6 @@ router.use('/cart', cartRoutes);
 router.use('/orders', orderRoutes);
 router.use('/payments', paymentRoutes);
 router.use('/part-requests', partRequestRoutes);
-router.use('/returns', returnRoutes);
 
 // Isolated Admin Portal Routes
 router.use('/admin/auth', adminAuthRoutes);

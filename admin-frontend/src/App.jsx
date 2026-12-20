@@ -9,7 +9,6 @@ import OrdersPage from './pages/OrdersPage';
 import OverviewPage from './pages/OverviewPage';
 import PartRequestsPage from './pages/PartRequestsPage';
 import ProductsPage from './pages/ProductsPage';
-import ReturnsPage from './pages/ReturnsPage';
 import TaxConfigPage from './pages/TaxConfigPage';
 import UsersPage from './pages/UsersPage';
 
@@ -36,7 +35,6 @@ function AdminRoutes() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/part-requests" element={<PartRequestsPage />} />
-        <Route path="/returns" element={<ReturnsPage />} />
         <Route path="/users" element={<UsersPage />} />
         <Route path="/tax-config" element={<TaxConfigPage />} />
         <Route path="/audit-logs" element={<AuditLogsPage />} />

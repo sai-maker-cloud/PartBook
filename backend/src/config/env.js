@@ -220,8 +220,7 @@ export const env = {
   },
 
   commerce: {
-    defaultLowStockThreshold: Number(process.env.DEFAULT_LOW_STOCK_THRESHOLD ?? 5),
-    returnWindowDays: Number(process.env.RETURN_WINDOW_DAYS ?? 7)
+    defaultLowStockThreshold: Number(process.env.DEFAULT_LOW_STOCK_THRESHOLD ?? 5)
   }
 };
 
