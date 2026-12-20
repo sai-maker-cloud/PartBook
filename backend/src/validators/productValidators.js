@@ -33,10 +33,11 @@ export const vehicleCompatibilitySchema = z
     path: ['yearTo']
   });
 
-export const createProductSchema = z.object({
+const baseProductObjectSchema = z.object({
   name: z.string().trim().min(3).max(240),
-  sku: z.string().trim().min(2).max(60),
-  oemNumber: z.string().trim().min(2).max(120),
+  partNumber: z.string().trim().min(2).max(120).optional(),
+  sku: z.string().trim().min(2).max(60).optional(),
+  oemNumber: z.string().trim().min(2).max(120).optional(),
   brand: z.string().trim().min(2).max(100),
   category: z.string().trim().min(2).max(120),
   description: z.string().trim().min(10).max(4000),
@@ -61,7 +62,17 @@ export const createProductSchema = z.object({
     .default([])
 });
 
-export const updateProductSchema = createProductSchema.partial();
+export const createProductSchema = baseProductObjectSchema.superRefine((data, ctx) => {
+  if (!data.partNumber && !data.sku && !data.oemNumber) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['partNumber'],
+      message: 'Part number is required'
+    });
+  }
+});
+
+export const updateProductSchema = baseProductObjectSchema.partial();
 
 export const restockSchema = z.object({
   addQuantity: z.coerce.number().int().positive().max(100000),

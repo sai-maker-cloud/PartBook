@@ -12,6 +12,7 @@ export function tokenizeQuery(rawQuery) {
 
 const SEARCHABLE_FIELDS = [
   'name',
+  'partNumber',
   'sku',
   'oemNumber',
   'brand',
@@ -54,6 +55,7 @@ export function buildFuzzyOrClauses(fuzzyRegex) {
     { name: fuzzyRegex },
     { brand: fuzzyRegex },
     { category: fuzzyRegex },
+    { partNumber: fuzzyRegex },
     { sku: fuzzyRegex },
     { oemNumber: fuzzyRegex },
     { 'compatibleVehicles.make': fuzzyRegex },
@@ -87,9 +89,14 @@ function getAllSearchTexts(product) {
   ]);
   const specs = (product.technicalSpecs || []).map((s) => s.value);
   return {
-    primary: [product.name, product.brand, product.sku, product.oemNumber, product.category].filter(
-      Boolean
-    ),
+    primary: [
+      product.name,
+      product.brand,
+      product.partNumber,
+      product.sku,
+      product.oemNumber,
+      product.category
+    ].filter(Boolean),
     secondary: [...vehicles, ...specs, product.description].filter(Boolean)
   };
 }

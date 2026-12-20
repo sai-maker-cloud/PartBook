@@ -1,6 +1,7 @@
 import { decryptPII } from './cryptoService.js';
 import {
-  isGmailSmtpConfigured,
+  getActiveEmailMode,
+  isLiveDeliveryMode,
   sendAdminLowStockEmail,
   sendAdminNewOrderEmail,
   sendOrderConfirmationEmail
@@ -86,9 +87,9 @@ export async function dispatchConfirmedOrderNotifications({
 
   const userResult = settled[0];
   if (userResult.status === 'fulfilled') {
-    const mode = userResult.value?.deliveryMode || (isGmailSmtpConfigured() ? 'smtp' : 'sandbox');
+    const mode = userResult.value?.deliveryMode || getActiveEmailMode();
     return {
-      sent: mode === 'smtp',
+      sent: isLiveDeliveryMode(mode),
       mode,
       pdfAttached: Boolean(pdfBuffer && pdfBuffer.length > 0),
       recipient: order.customerEmail

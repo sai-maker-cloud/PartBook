@@ -8,6 +8,7 @@ const stockHistorySchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    partNumber: { type: String, trim: true, default: '' },
     sku: { type: String, required: true, trim: true },
     partName: { type: String, required: true, trim: true },
     changeType: {
@@ -33,8 +34,32 @@ const stockHistorySchema = new mongoose.Schema(
     note: { type: String, default: '' },
     performedBy: { type: String, required: true }
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: {
+      transform: (_doc, ret) => {
+        ret.partNumber = ret.partNumber || ret.sku || '';
+        return ret;
+      }
+    },
+    toObject: {
+      transform: (_doc, ret) => {
+        ret.partNumber = ret.partNumber || ret.sku || '';
+        return ret;
+      }
+    }
+  }
 );
+
+stockHistorySchema.pre('validate', function (next) {
+  if (!this.partNumber && this.sku) {
+    this.partNumber = this.sku;
+  }
+  if (!this.sku && this.partNumber) {
+    this.sku = this.partNumber;
+  }
+  next();
+});
 
 stockHistorySchema.index({ productId: 1, createdAt: -1 });
 

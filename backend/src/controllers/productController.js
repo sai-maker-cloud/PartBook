@@ -207,7 +207,7 @@ export async function autocompleteProducts(req, res, next) {
     };
 
     let candidates = await Product.find(primaryFilter)
-      .select('name sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
+      .select('name partNumber sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
       .limit(24);
 
     // Fuzzy typo tolerance fallback (e.g. "brmbo" -> "Brembo", "inova" -> "Innova")
@@ -220,7 +220,7 @@ export async function autocompleteProducts(req, res, next) {
           _id: { $nin: existingIds },
           $or: buildFuzzyOrClauses(fuzzyRegex)
         })
-          .select('name sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
+          .select('name partNumber sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
           .limit(12);
         candidates = [...candidates, ...fuzzyHits];
       }
@@ -240,6 +240,7 @@ export async function autocompleteProducts(req, res, next) {
       suggestions: ranked.map((p) => ({
         _id: p._id,
         name: p.name,
+        partNumber: p.partNumber || p.oemNumber || p.sku,
         sku: p.sku,
         oemNumber: p.oemNumber,
         brand: p.brand,
@@ -282,7 +283,13 @@ export async function adminListProducts(req, res, next) {
     const filter = {};
     if (q) {
       const regex = new RegExp(escapeRegex(q), 'i');
-      filter.$or = [{ name: regex }, { sku: regex }, { oemNumber: regex }, { brand: regex }];
+      filter.$or = [
+        { name: regex },
+        { partNumber: regex },
+        { sku: regex },
+        { oemNumber: regex },
+        { brand: regex }
+      ];
     }
     if (req.query.lowStockOnly === 'true') {
       filter.$expr = { $lt: ['$stock', '$lowStockThreshold'] };
@@ -308,9 +315,17 @@ export async function adminCreateProduct(req, res, next) {
     }
 
     const data = parsed.data;
-    const existingSku = await Product.findOne({ sku: data.sku.toUpperCase() });
-    if (existingSku) {
-      return res.status(409).json({ success: false, message: `SKU ${data.sku} already exists` });
+    const resolvedPartNumber = (data.partNumber || data.oemNumber || data.sku).trim().toUpperCase();
+    const resolvedSku = (data.sku || resolvedPartNumber).trim().toUpperCase();
+    const resolvedOemNumber = (data.oemNumber || resolvedPartNumber).trim().toUpperCase();
+
+    const existingPart = await Product.findOne({
+      $or: [{ partNumber: resolvedPartNumber }, { sku: resolvedSku }]
+    });
+    if (existingPart) {
+      return res
+        .status(409)
+        .json({ success: false, message: `Part number ${resolvedPartNumber} already exists` });
     }
 
     const images = await processProductImages({
@@ -321,9 +336,10 @@ export async function adminCreateProduct(req, res, next) {
 
     const product = await Product.create({
       name: data.name,
-      slug: buildSlug(data.name, data.sku),
-      sku: data.sku.toUpperCase(),
-      oemNumber: data.oemNumber.toUpperCase(),
+      slug: buildSlug(data.name, resolvedSku),
+      partNumber: resolvedPartNumber,
+      sku: resolvedSku,
+      oemNumber: resolvedOemNumber,
       brand: data.brand,
       category: data.category,
       description: data.description,
@@ -341,6 +357,7 @@ export async function adminCreateProduct(req, res, next) {
 
     await StockHistory.create({
       productId: product._id,
+      partNumber: product.partNumber,
       sku: product.sku,
       partName: product.name,
       changeType: 'initial',
@@ -358,7 +375,13 @@ export async function adminCreateProduct(req, res, next) {
       action: 'PRODUCT_CREATE',
       entityType: 'product',
       entityId: String(product._id),
-      afterState: { name: product.name, sku: product.sku, price: product.price, stock: product.stock },
+      afterState: {
+        name: product.name,
+        partNumber: product.partNumber,
+        sku: product.sku,
+        price: product.price,
+        stock: product.stock
+      },
       req
     });
 
@@ -407,8 +430,25 @@ export async function adminUpdateProduct(req, res, next) {
 
     const previousStock = existing.stock;
     if (data.name !== undefined) existing.name = data.name;
-    if (data.sku !== undefined) existing.sku = data.sku.toUpperCase();
-    if (data.oemNumber !== undefined) existing.oemNumber = data.oemNumber.toUpperCase();
+    if (data.partNumber !== undefined) {
+      const normalizedPartNumber = data.partNumber.trim().toUpperCase();
+      const conflict = await Product.findOne({
+        _id: { $ne: existing._id },
+        $or: [{ partNumber: normalizedPartNumber }, { sku: normalizedPartNumber }]
+      });
+      if (conflict) {
+        return res
+          .status(409)
+          .json({ success: false, message: `Part number ${normalizedPartNumber} already exists` });
+      }
+      existing.partNumber = normalizedPartNumber;
+      existing.sku = data.sku !== undefined ? data.sku.toUpperCase() : normalizedPartNumber;
+      existing.oemNumber =
+        data.oemNumber !== undefined ? data.oemNumber.toUpperCase() : normalizedPartNumber;
+    } else {
+      if (data.sku !== undefined) existing.sku = data.sku.toUpperCase();
+      if (data.oemNumber !== undefined) existing.oemNumber = data.oemNumber.toUpperCase();
+    }
     if (data.brand !== undefined) existing.brand = data.brand;
     if (data.category !== undefined) existing.category = data.category;
     if (data.description !== undefined) existing.description = data.description;
@@ -426,6 +466,7 @@ export async function adminUpdateProduct(req, res, next) {
     if (data.stock !== undefined && data.stock !== previousStock) {
       await StockHistory.create({
         productId: existing._id,
+        partNumber: existing.partNumber || existing.oemNumber || existing.sku,
         sku: existing.sku,
         partName: existing.name,
         changeType: 'manual_adjustment',

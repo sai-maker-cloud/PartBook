@@ -17,7 +17,7 @@ export const updateCartItemSchema = z
 
 export const initiatePaymentOrderSchema = z
   .object({
-    provider: z.enum(['razorpay', 'stripe', 'sandbox']).default('razorpay'),
+    provider: z.enum(['razorpay', 'stripe', 'sandbox', 'cod']).default('razorpay'),
     deliveryAddress: z.string().trim().min(8).max(600).optional(),
     recipientName: z.string().trim().max(200).optional(),
     shopName: z.string().trim().max(200).optional(),
@@ -50,12 +50,29 @@ export const verifySandboxPaymentSchema = z.object({
   paymentMethod: z.enum(['upi', 'card', 'netbanking']).optional().default('upi')
 });
 
+export const confirmCodOrderSchema = z
+  .object({
+    orderId: z.coerce.number().int().positive(),
+    clearCart: z.boolean().optional().default(true)
+  })
+  .strict();
+
 export const createPartRequestSchema = z.object({
   partName: z.string().trim().min(2).max(200),
   vehicleMake: z.string().trim().min(2).max(80),
   vehicleModel: z.string().trim().min(1).max(80),
   vehicleYear: z.string().trim().min(2).max(20),
-  oemNumber: z.string().trim().max(100).optional().default(''),
+  chassisNumber: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .default('')
+    .transform((val) => val.toUpperCase())
+    .refine(
+      (val) => val === '' || (val.length >= 4 && /^[A-Z0-9\-/\s]+$/.test(val)),
+      'Chassis number must be 4-60 characters (letters, numbers, hyphens, or slashes)'
+    ),
   requiredQuantity: z.coerce.number().int().min(1).max(10000),
   description: z.string().trim().min(5).max(2000)
 });

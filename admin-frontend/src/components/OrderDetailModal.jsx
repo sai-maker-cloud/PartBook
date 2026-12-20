@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, X } from 'lucide-react';
 import { adminApi, adminDownloadOrderReport } from '../api/adminClient';
 
@@ -17,6 +17,15 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
   const [trackingNumber, setTrackingNumber] = useState(order?.trackingNumber || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (order) {
+      setStatus(order.status || 'Confirmed');
+      setCourierName(order.courierName || '');
+      setTrackingNumber(order.trackingNumber || '');
+      setError('');
+    }
+  }, [order]);
 
   if (!order) return null;
 
@@ -66,10 +75,12 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
             </div>
             <div className="border border-[#E5E5E5] p-3.5 bg-[#F8F9FA]">
               <p className="font-bold uppercase tracking-wider mb-1.5">Payment &amp; Totals</p>
+              <p>
+                Payment Method: <strong>{order.paymentMethodLabel || (order.isCod ? 'Cash on Delivery' : 'Online')}</strong>
+              </p>
               <p>Payment Status: <strong>{order.paymentStatus}</strong></p>
               <p>Subtotal: &#8377;{Number(order.subtotal).toFixed(2)}</p>
               <p>Tax (GST): &#8377;{Number(order.taxTotal).toFixed(2)}</p>
-              <p>Shipping: &#8377;{Number(order.shippingFee).toFixed(2)}</p>
               <p className="font-bold text-sm mt-1">Grand Total: &#8377;{Number(order.grandTotal).toFixed(2)}</p>
             </div>
           </div>
@@ -90,7 +101,7 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
                     <td className="p-2.5">
                       <p className="font-semibold">{item.partName}</p>
                       <p className="text-[#525252]">
-                        ID: {item.productMongoId} &bull; SKU: {item.sku} &bull; OEM: {item.oemNumber}
+                        ID: {item.productMongoId} &bull; Part No: {item.partNumber || item.oemNumber || item.sku}
                       </p>
                     </td>
                     <td className="p-2.5 text-right">{item.quantity}</td>
@@ -152,7 +163,17 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
                   />
                 </div>
               </div>
-              {status === 'Cancelled' && order.paymentStatus === 'Paid' && (
+              {order.isCod && status === 'Completed' && order.paymentStatus !== 'Paid' && (
+                <p className="text-[11px] font-semibold border border-black bg-white p-2">
+                  Marking this COD order as Completed records cash as collected (Paid) and emails the final Paid PDF invoice.
+                </p>
+              )}
+              {status === 'Cancelled' && order.isCod && order.status !== 'Pending' && (
+                <p className="text-[11px] font-medium">
+                  Note: Cancelling this COD order before shipping automatically restores ordered units back into MongoDB stock (no online refund required).
+                </p>
+              )}
+              {status === 'Cancelled' && !order.isCod && order.paymentStatus === 'Paid' && (
                 <p className="text-[11px] font-medium">
                   Note: Cancelling before shipping automatically restores ordered units back into MongoDB stock.
                 </p>

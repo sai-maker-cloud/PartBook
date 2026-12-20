@@ -10,7 +10,7 @@ const partRequestSchema = new mongoose.Schema(
     vehicleMake: { type: String, required: true, trim: true },
     vehicleModel: { type: String, required: true, trim: true },
     vehicleYear: { type: String, required: true, trim: true },
-    oemNumber: { type: String, trim: true, default: '' },
+    chassisNumber: { type: String, trim: true, uppercase: true, default: '' },
     requiredQuantity: { type: Number, required: true, min: 1 },
     description: { type: String, required: true, trim: true },
     referenceImage: {

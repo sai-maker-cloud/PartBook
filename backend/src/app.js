@@ -25,13 +25,28 @@ export function createApp() {
     })
   );
 
-  // Strict CORS origin whitelist (only User Panel and Admin Panel domains)
-  const allowedOrigins = new Set([env.cors.userFrontendUrl, env.cors.adminFrontendUrl]);
+  // Strict CORS origin whitelist (User Panel, Admin Panel, www/apex sibling, and explicit extras)
+  const allowedOrigins = new Set();
+  for (const rawUrl of [
+    env.cors.userFrontendUrl,
+    env.cors.adminFrontendUrl,
+    ...(env.cors.extraOrigins || [])
+  ]) {
+    const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+    if (!clean) continue;
+    allowedOrigins.add(clean);
+    if (clean.startsWith('https://www.')) {
+      allowedOrigins.add(`https://${clean.slice('https://www.'.length)}`);
+    } else if (clean.startsWith('https://') && clean.split('.').length === 2) {
+      allowedOrigins.add(`https://www.${clean.slice('https://'.length)}`);
+    }
+  }
   app.use(
     cors({
       origin(origin, callback) {
+        const normalizedOrigin = origin ? String(origin).replace(/\/+$/, '') : '';
         // Allow server-to-server / curl / same-origin without Origin header
-        if (!origin || allowedOrigins.has(origin)) {
+        if (!normalizedOrigin || allowedOrigins.has(normalizedOrigin)) {
           return callback(null, true);
         }
         const err = new Error(`Origin ${origin} is not permitted by Partbook CORS policy`);

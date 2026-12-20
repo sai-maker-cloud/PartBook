@@ -10,7 +10,7 @@ describe('Commerce: GST Calculation, 7-Day Return Window & Atomic Stock Deductio
     vi.restoreAllMocks();
   });
 
-  it('calculates category GST rates, shipping threshold, and grand total accurately', () => {
+  it('calculates category GST rates, excludes shipping fee, and computes grand total accurately', () => {
     const items = [
       {
         product: {
@@ -41,17 +41,18 @@ describe('Commerce: GST Calculation, 7-Day Return Window & Atomic Stock Deductio
     ];
 
     const totals = calculateOrderTotals(items);
-    // Braking System = 28% on 2000 => 560; Filters & Fluids = 18% on 400 => 72
+    // Braking System = 28% on 2000 => 560; Filters & Fluids = 18% on 400 => 72; no shipping fee
     expect(totals.subtotal).toBe(2400);
     expect(totals.taxTotal).toBe(632);
-    expect(totals.shippingFee).toBe(99); // < 2500 free shipping threshold
-    expect(totals.grandTotal).toBe(3131);
+    expect(totals.shippingFee).toBe(0);
+    expect(totals.grandTotal).toBe(3032);
 
-    // Increase quantity to exceed 2500 free shipping threshold
     items[1].quantity = 2;
-    const freeTotals = calculateOrderTotals(items);
-    expect(freeTotals.subtotal).toBe(2800);
-    expect(freeTotals.shippingFee).toBe(0);
+    const secondTotals = calculateOrderTotals(items);
+    expect(secondTotals.subtotal).toBe(2800);
+    expect(secondTotals.taxTotal).toBe(704);
+    expect(secondTotals.shippingFee).toBe(0);
+    expect(secondTotals.grandTotal).toBe(3504);
   });
 
   it('enforces the 7-day post-completion return window', () => {

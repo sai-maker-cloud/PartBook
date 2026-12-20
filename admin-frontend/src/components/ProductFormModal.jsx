@@ -19,8 +19,7 @@ const CATEGORIES = [
 export default function ProductFormModal({ open, initialProduct, onClose, onSaved }) {
   const [form, setForm] = useState({
     name: '',
-    sku: '',
-    oemNumber: '',
+    partNumber: '',
     brand: '',
     category: CATEGORIES[0],
     description: '',
@@ -59,8 +58,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
     if (initialProduct) {
       setForm({
         name: initialProduct.name || '',
-        sku: initialProduct.sku || '',
-        oemNumber: initialProduct.oemNumber || '',
+        partNumber: initialProduct.partNumber || initialProduct.oemNumber || initialProduct.sku || '',
         brand: initialProduct.brand || '',
         category: initialProduct.category || CATEGORIES[0],
         description: initialProduct.description || '',
@@ -82,8 +80,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
     } else {
       setForm({
         name: '',
-        sku: '',
-        oemNumber: '',
+        partNumber: '',
         brand: '',
         category: CATEGORIES[0],
         description: '',
@@ -119,8 +116,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
 
       const fd = new FormData();
       fd.append('name', form.name);
-      fd.append('sku', form.sku);
-      fd.append('oemNumber', form.oemNumber);
+      fd.append('partNumber', form.partNumber);
       fd.append('brand', form.brand);
       fd.append('category', form.category);
       fd.append('description', form.description);
@@ -166,7 +162,9 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
       <div className="w-full max-w-3xl bg-white border border-black max-h-[92vh] overflow-y-auto">
         <div className="px-6 py-4 bg-black text-white flex items-center justify-between sticky top-0 z-10">
           <h2 className="text-sm font-bold uppercase tracking-wider">
-            {initialProduct ? `Edit Part — ${initialProduct.sku}` : 'Add New Automobile Part'}
+            {initialProduct
+              ? `Edit Part — ${initialProduct.partNumber || initialProduct.oemNumber || initialProduct.sku}`
+              : 'Add New Automobile Part'}
           </h2>
           <button type="button" onClick={onClose}>
             <X className="w-5 h-5" />
@@ -291,24 +289,15 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
                 className="pb-input"
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">SKU Code *</label>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold mb-1">Part Number *</label>
               <input
                 type="text"
                 required
-                value={form.sku}
-                onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                className="pb-input"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">OEM Number *</label>
-              <input
-                type="text"
-                required
-                value={form.oemNumber}
-                onChange={(e) => setForm({ ...form, oemNumber: e.target.value })}
-                className="pb-input"
+                value={form.partNumber}
+                onChange={(e) => setForm({ ...form, partNumber: e.target.value.toUpperCase() })}
+                className="pb-input font-mono"
+                placeholder="e.g. 04465-0K240"
               />
             </div>
             <div>

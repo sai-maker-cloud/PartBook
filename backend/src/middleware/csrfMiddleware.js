@@ -5,10 +5,11 @@ export const CSRF_COOKIE_NAME = 'pb_csrf_token';
 
 export function issueCsrfToken(req, res) {
   const token = crypto.randomBytes(24).toString('hex');
+  const isHttpsCookie = env.isProd || env.tls.enforceHttps;
   res.cookie(CSRF_COOKIE_NAME, token, {
     httpOnly: false,
-    secure: env.isProd || env.tls.enforceHttps,
-    sameSite: 'strict',
+    secure: isHttpsCookie,
+    sameSite: isHttpsCookie ? 'none' : 'strict',
     path: '/',
     maxAge: 24 * 60 * 60 * 1000
   });

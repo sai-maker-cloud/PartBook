@@ -70,8 +70,9 @@ export default function PartRequestsPage() {
               </div>
               <p className="text-base font-bold">{req.partName}</p>
               <p className="text-[#525252]">
-                Vehicle: {req.vehicleMake} {req.vehicleModel} ({req.vehicleYear}) &bull; OEM:{' '}
-                {req.oemNumber || 'N/A'} &bull; Qty: {req.requiredQuantity}
+                Vehicle: {req.vehicleMake} {req.vehicleModel} ({req.vehicleYear}) &bull; Chassis:{' '}
+                <span className="font-mono">{req.chassisNumber || 'N/A'}</span> &bull; Qty:{' '}
+                {req.requiredQuantity}
               </p>
               <p>{req.description}</p>
               <p className="text-[#525252]">
@@ -95,7 +96,10 @@ export default function PartRequestsPage() {
               </button>
               {req.linkedProductId && (
                 <p className="text-[11px] text-[#525252] mt-2">
-                  Linked SKU: <strong className="text-black">{req.linkedProductId.sku}</strong>
+                  Linked Part No:{' '}
+                  <strong className="text-black font-mono">
+                    {req.linkedProductId.partNumber || req.linkedProductId.oemNumber || req.linkedProductId.sku}
+                  </strong>
                 </p>
               )}
             </div>
@@ -131,7 +135,7 @@ export default function PartRequestsPage() {
                 <option value="">-- Optional --</option>
                 {products.map((p) => (
                   <option key={p._id} value={p._id}>
-                    {p.sku} — {p.name}
+                    {p.partNumber || p.oemNumber || p.sku} — {p.name}
                   </option>
                 ))}
               </select>

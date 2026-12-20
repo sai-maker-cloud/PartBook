@@ -42,7 +42,8 @@ export default function ProductsPage() {
   };
 
   const handleDelete = async (product) => {
-    if (!window.confirm(`Permanently delete ${product.name} (${product.sku})?`)) return;
+    const partNo = product.partNumber || product.oemNumber || product.sku;
+    if (!window.confirm(`Permanently delete ${product.name} (${partNo})?`)) return;
     setErrorMsg('');
     try {
       await adminApi(`/admin/products/${product._id}`, { method: 'DELETE' });
@@ -78,7 +79,7 @@ export default function ProductsPage() {
           type="text"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search SKU, OEM #, Part Name, Brand..."
+          placeholder="Search Part Number, Part Name, Brand..."
           className="pb-input"
         />
         <button type="button" onClick={loadProducts} className="pb-btn-primary px-3">
@@ -98,7 +99,7 @@ export default function ProductsPage() {
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
                 <th className="p-3">Part</th>
-                <th className="p-3">SKU / OEM</th>
+                <th className="p-3">Part Number</th>
                 <th className="p-3">Category</th>
                 <th className="p-3 text-right">Price</th>
                 <th className="p-3 text-right">Stock</th>
@@ -120,9 +121,8 @@ export default function ProductsPage() {
                       <p className="text-[#525252]">{p.brand}</p>
                     </div>
                   </td>
-                  <td className="p-3 font-mono">
-                    <div>{p.sku}</div>
-                    <div className="text-[#525252]">{p.oemNumber}</div>
+                  <td className="p-3 font-mono font-semibold">
+                    {p.partNumber || p.oemNumber || p.sku}
                   </td>
                   <td className="p-3">{p.category}</td>
                   <td className="p-3 text-right font-semibold">&#8377;{Number(p.price).toFixed(2)}</td>

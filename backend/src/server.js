@@ -9,9 +9,23 @@ import { createApp } from './app.js';
 import { verifyEmailTransport } from './services/emailService.js';
 import { verifyMediaStorage } from './services/mediaService.js';
 
+async function ensureCodPaymentEnums() {
+  try {
+    await sequelize.query(
+      "ALTER TABLE payments MODIFY COLUMN provider ENUM('razorpay','stripe','sandbox','cod') NOT NULL"
+    );
+    await sequelize.query(
+      "ALTER TABLE payments MODIFY COLUMN verified_via ENUM('callback','webhook','sandbox','cod') NULL"
+    );
+  } catch (err) {
+    console.warn('[Partbook] COD payment enum migration check skipped:', err.message);
+  }
+}
+
 async function startServer() {
   await connectMySQL();
   await sequelize.sync();
+  await ensureCodPaymentEnums();
   console.log('[Partbook] MySQL connected & models synchronized.');
 
   await connectMongoDB();

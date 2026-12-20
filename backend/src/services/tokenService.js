@@ -102,11 +102,22 @@ export function verifyAdminRefreshToken(token) {
 }
 
 export function getRefreshCookieOptions(cookiePath) {
+  const isHttpsCookie = env.isProd || env.tls.enforceHttps;
   return {
     httpOnly: true,
-    secure: env.isProd || env.tls.enforceHttps,
-    sameSite: 'strict',
+    secure: isHttpsCookie,
+    sameSite: isHttpsCookie ? 'none' : 'strict',
     path: cookiePath,
     maxAge: 7 * 24 * 60 * 60 * 1000
+  };
+}
+
+export function getClearCookieOptions(cookiePath) {
+  const isHttpsCookie = env.isProd || env.tls.enforceHttps;
+  return {
+    httpOnly: true,
+    secure: isHttpsCookie,
+    sameSite: isHttpsCookie ? 'none' : 'strict',
+    path: cookiePath
   };
 }

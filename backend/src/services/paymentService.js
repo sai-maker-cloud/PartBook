@@ -96,6 +96,16 @@ export async function createPaymentIntent({ provider, amountInr, orderNumber, us
     };
   }
 
+  if (provider === 'cod') {
+    return {
+      provider: 'cod',
+      providerOrderId: `cod_ord_${orderNumber}`,
+      amount: amountPaise,
+      currency: 'INR',
+      sandbox: false
+    };
+  }
+
   if (provider === 'sandbox') {
     if (!env.payments.allowSandboxPayments) {
       throw new Error('Sandbox payment mode is disabled in production');
@@ -181,6 +191,14 @@ export async function issueGatewayRefund({ payment, reason = 'requested_by_custo
   if (!payment || payment.status !== 'captured') {
     return { refunded: false, mode: 'none' };
   }
+  if (payment.provider === 'cod') {
+    if (payment.status !== 'captured') {
+      return { refunded: false, mode: 'cod_not_collected' };
+    }
+    await payment.update({ status: 'refunded' });
+    return { refunded: true, mode: 'cod_manual', refundId: `rfnd_cod_${payment.id}` };
+  }
+
   if (payment.verifiedVia === 'sandbox' || payment.provider === 'sandbox') {
     await payment.update({ status: 'refunded' });
     return { refunded: true, mode: 'sandbox', refundId: `rfnd_sbx_${payment.id}` };

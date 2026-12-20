@@ -60,6 +60,10 @@ const mysqlUrlDb = parsedMysqlUrl?.pathname?.replace(/^\//, '') || '';
 const rawGmailUser = (process.env.GMAIL_USER || '').trim();
 const rawGmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
 const rawAdminNotificationEmail = (process.env.ADMIN_NOTIFICATION_EMAIL || '').trim();
+const rawBrevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+const rawGmailApiClientId = (process.env.GMAIL_API_CLIENT_ID || '').trim();
+const rawGmailApiClientSecret = (process.env.GMAIL_API_CLIENT_SECRET || '').trim();
+const rawGmailApiRefreshToken = (process.env.GMAIL_API_REFRESH_TOKEN || '').trim();
 const rawSmtpHost = (process.env.SMTP_HOST || '').trim();
 const rawSmtpUser = (process.env.SMTP_USER || '').trim();
 const rawSmtpPass = (process.env.SMTP_PASS || '').trim();
@@ -80,8 +84,16 @@ export const env = {
   baseUrl: process.env.BASE_URL || 'http://localhost:5000',
 
   cors: {
-    userFrontendUrl: process.env.USER_FRONTEND_URL || 'http://localhost:5173',
-    adminFrontendUrl: process.env.ADMIN_FRONTEND_URL || 'http://localhost:5174'
+    userFrontendUrl: (process.env.USER_FRONTEND_URL || 'http://localhost:5173')
+      .trim()
+      .replace(/\/+$/, ''),
+    adminFrontendUrl: (process.env.ADMIN_FRONTEND_URL || 'http://localhost:5174')
+      .trim()
+      .replace(/\/+$/, ''),
+    extraOrigins: (process.env.CORS_ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((o) => o.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
   },
 
   tls: {
@@ -107,8 +119,8 @@ export const env = {
       (process.env.MYSQL_SSL !== 'false' &&
         Boolean(
           parsedMysqlUrl &&
-            (parsedMysqlUrl.hostname.includes('tidbcloud.com') ||
-              parsedMysqlUrl.searchParams.get('ssl') === 'true')
+          (parsedMysqlUrl.hostname.includes('tidbcloud.com') ||
+            parsedMysqlUrl.searchParams.get('ssl') === 'true')
         ))
   },
 
@@ -166,6 +178,10 @@ export const env = {
   },
 
   email: {
+    brevoApiKey: isTest ? '' : rawBrevoApiKey,
+    gmailApiClientId: isTest ? '' : rawGmailApiClientId,
+    gmailApiClientSecret: isTest ? '' : rawGmailApiClientSecret,
+    gmailApiRefreshToken: isTest ? '' : rawGmailApiRefreshToken,
     smtpHost: isTest ? '' : rawSmtpHost,
     smtpPort: Number(process.env.SMTP_PORT || 587),
     smtpSecure: process.env.SMTP_SECURE === 'true',
@@ -204,8 +220,6 @@ export const env = {
   },
 
   commerce: {
-    defaultShippingFee: Number(process.env.DEFAULT_SHIPPING_FEE ?? 99),
-    freeShippingThreshold: Number(process.env.FREE_SHIPPING_THRESHOLD ?? 2500),
     defaultLowStockThreshold: Number(process.env.DEFAULT_LOW_STOCK_THRESHOLD ?? 5),
     returnWindowDays: Number(process.env.RETURN_WINDOW_DAYS ?? 7)
   }

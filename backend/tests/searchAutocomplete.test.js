@@ -13,6 +13,7 @@ const SAMPLE_ITEMS = [
   {
     _id: '507f1f77bcf86cd799439011',
     name: 'Brembo Prime Ceramic Front Brake Pad Set',
+    partNumber: '04465-0K240',
     sku: 'PB-BRK-001',
     oemNumber: '04465-0K240',
     brand: 'Brembo',
@@ -27,6 +28,7 @@ const SAMPLE_ITEMS = [
   {
     _id: '507f1f77bcf86cd799439012',
     name: 'Bosch High-Efficiency Spin-On Oil Filter',
+    partNumber: '16510-M79F00',
     sku: 'PB-FLT-002',
     oemNumber: '16510-M79F00',
     brand: 'Bosch',
@@ -88,5 +90,6 @@ describe('Google-Style Search & Autocomplete Engine', () => {
     expect(res.body.suggestions).toHaveLength(2);
     expect(res.body.querySuggestions.length).toBeGreaterThan(0);
     expect(res.body.suggestions[0].vehicleSummary).toBe('Toyota Innova Crysta');
+    expect(res.body.suggestions[0].partNumber).toBe('04465-0K240');
   });
 });

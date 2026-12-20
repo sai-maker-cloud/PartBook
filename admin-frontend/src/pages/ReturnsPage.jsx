@@ -52,7 +52,7 @@ export default function ReturnsPage() {
       <div className="border-b border-[#E5E5E5] pb-4">
         <h1 className="text-2xl font-bold tracking-tight">Return &amp; Replacement Tickets</h1>
         <p className="text-xs text-[#525252]">
-          Review 7-day post-delivery return/replacement tickets and inspect customer evidence photos.
+          Review 7-day post-delivery defect return/replacement tickets and inspect mandatory customer proof photos.
         </p>
       </div>
 
@@ -65,18 +65,29 @@ export default function ReturnsPage() {
           <thead>
             <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
               <th className="p-3">Ticket #</th>
-              <th className="p-3">Order #</th>
-              <th className="p-3">Type, Reason &amp; Evidence</th>
+              <th className="p-3">Order &amp; Customer</th>
+              <th className="p-3">Defect Details &amp; Proof Photos</th>
               <th className="p-3">Status</th>
               <th className="p-3 text-right">Action</th>
             </tr>
           </thead>
           <tbody>
             {tickets.map((t) => (
-              <tr key={t.id} className="border-b border-[#E5E5E5] last:border-b-0">
-                <td className="p-3 font-mono font-bold">{t.ticketNumber}</td>
-                <td className="p-3 font-mono">{t.order?.orderNumber}</td>
-                <td className="p-3 space-y-1">
+              <tr key={t.id} className="border-b border-[#E5E5E5] last:border-b-0 align-top">
+                <td className="p-3 font-mono font-bold whitespace-nowrap">{t.ticketNumber}</td>
+                <td className="p-3 space-y-0.5">
+                  <p className="font-mono font-semibold">{t.order?.orderNumber}</p>
+                  {t.order?.customerNameSnapshot && (
+                    <p className="font-medium">{t.order.customerNameSnapshot}</p>
+                  )}
+                  {t.order?.customerEmail && (
+                    <p className="text-[11px] text-[#525252]">{t.order.customerEmail}</p>
+                  )}
+                  <p className="text-[11px] text-[#525252]">
+                    Part: <strong className="text-black">{t.orderItem?.partName || 'Entire Order'}</strong>
+                  </p>
+                </td>
+                <td className="p-3 space-y-1.5">
                   <p className="font-semibold uppercase">
                     {t.type}: {t.reason}
                   </p>
@@ -89,9 +100,17 @@ export default function ReturnsPage() {
                           href={url}
                           target="_blank"
                           rel="noreferrer"
-                          className="underline font-semibold"
+                          className="group block text-center"
+                          title={`Open defect proof photo #${idx + 1} in new tab`}
                         >
-                          Evidence #{idx + 1}
+                          <img
+                            src={url}
+                            alt={`Defect proof #${idx + 1}`}
+                            className="w-16 h-16 object-cover border border-[#E5E5E5] group-hover:border-black bg-[#F8F9FA]"
+                          />
+                          <span className="text-[10px] underline text-[#525252] group-hover:text-black">
+                            Photo #{idx + 1}
+                          </span>
                         </a>
                       ))}
                     </div>
@@ -160,6 +179,9 @@ export default function ReturnsPage() {
                 className="pb-input"
                 placeholder="Pickup scheduled / replacement dispatched / rejection reason..."
               />
+              <p className="text-[11px] text-[#525252] mt-1">
+                Changing the status automatically emails the customer with your resolution notes.
+              </p>
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setEditing(null)} className="pb-btn-secondary">

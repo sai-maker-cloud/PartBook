@@ -93,43 +93,44 @@ export default function CartCheckoutPage() {
 
   const displayItems = directItem
     ? [
-        {
-          productId: directItem.product._id,
-          sku: directItem.product.sku,
-          partName: directItem.product.name,
-          brand: directItem.product.brand,
-          image: directItem.product.images?.[0]?.url || '',
-          quantity: directItem.quantity,
-          stockAvailable: directItem.product.stock,
-          unitPrice: Number(directItem.product.price),
-          taxRate: Number(directItem.product.effectiveTaxRate ?? 18),
-          taxAmount:
-            Math.round(
-              ((Number(directItem.product.price) *
-                directItem.quantity *
-                Number(directItem.product.effectiveTaxRate ?? 18)) /
-                100 +
-                Number.EPSILON) *
-                100
-            ) / 100,
-          lineTotal:
-            Math.round(
-              (Number(directItem.product.price) *
-                directItem.quantity *
-                (1 + Number(directItem.product.effectiveTaxRate ?? 18) / 100) +
-                Number.EPSILON) *
-                100
-            ) / 100
-        }
-      ]
+      {
+        productId: directItem.product._id,
+        partNumber:
+          directItem.product.partNumber || directItem.product.oemNumber || directItem.product.sku,
+        sku: directItem.product.sku,
+        partName: directItem.product.name,
+        brand: directItem.product.brand,
+        image: directItem.product.images?.[0]?.url || '',
+        quantity: directItem.quantity,
+        stockAvailable: directItem.product.stock,
+        unitPrice: Number(directItem.product.price),
+        taxRate: Number(directItem.product.effectiveTaxRate ?? 18),
+        taxAmount:
+          Math.round(
+            ((Number(directItem.product.price) *
+              directItem.quantity *
+              Number(directItem.product.effectiveTaxRate ?? 18)) /
+              100 +
+              Number.EPSILON) *
+            100
+          ) / 100,
+        lineTotal:
+          Math.round(
+            (Number(directItem.product.price) *
+              directItem.quantity *
+              (1 + Number(directItem.product.effectiveTaxRate ?? 18) / 100) +
+              Number.EPSILON) *
+            100
+          ) / 100
+      }
+    ]
     : cart.items;
 
   const subtotal = directItem
     ? Number(directItem.product.price) * directItem.quantity
     : cart.subtotal;
   const taxTotal = directItem ? displayItems[0].taxAmount : cart.taxTotal;
-  const shippingFee = directItem ? (subtotal >= 2500 ? 0 : 99) : cart.shippingFee;
-  const grandTotal = Math.round((subtotal + taxTotal + shippingFee + Number.EPSILON) * 100) / 100;
+  const grandTotal = Math.round((subtotal + taxTotal + Number.EPSILON) * 100) / 100;
 
   const handleCheckout = async (e) => {
     e.preventDefault();
@@ -154,11 +155,11 @@ export default function CartCheckoutPage() {
           notes,
           ...(directItem
             ? {
-                directItem: {
-                  productId: directItem.product._id,
-                  quantity: directItem.quantity
-                }
+              directItem: {
+                productId: directItem.product._id,
+                quantity: directItem.quantity
               }
+            }
             : {})
         }
       });
@@ -218,6 +219,18 @@ export default function CartCheckoutPage() {
           order,
           clientSecret: paymentIntent.clientSecret
         });
+      } else if (provider === 'cod') {
+        const confirmRes = await apiRequest('/payments/cod/confirm', {
+          method: 'POST',
+          body: {
+            orderId: order.id,
+            clearCart: !directItem
+          }
+        });
+        if (!directItem) {
+          await refreshCart();
+        }
+        setConfirmedOrder(confirmRes);
       } else if (paymentIntent.sandbox) {
         const verifyRes = await apiRequest('/payments/sandbox/verify', {
           method: 'POST',
@@ -247,16 +260,25 @@ export default function CartCheckoutPage() {
         {confirmedOrder ? (
           <div className="border border-black bg-[#F8F9FA] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4">
             <CheckCircle2 className="w-10 h-10 mx-auto text-black" />
-            <h2 className="text-xl font-bold">Order Confirmed &amp; Stock Locked</h2>
+            <h2 className="text-xl font-bold">
+              {confirmedOrder.paymentMethod === 'cod'
+                ? 'Order Confirmed — Cash on Delivery'
+                : 'Order Confirmed & Stock Locked'}
+            </h2>
             <p className="text-xs text-[#525252]">
               Order ID: <strong className="text-black">{confirmedOrder.orderNumber}</strong> &bull;
               Invoice: <strong className="text-black">{confirmedOrder.invoiceNumber}</strong>
             </p>
+            {confirmedOrder.paymentMethod === 'cod' && (
+              <p className="text-xs font-semibold text-black border border-black bg-white px-3 py-2 inline-block">
+                Pay when your order is delivered &bull; Stock is reserved for you
+              </p>
+            )}
             <div className="p-3 border border-[#E5E5E5] bg-white text-xs text-left space-y-1">
-              {confirmedOrder.emailDelivery?.mode === 'smtp' && confirmedOrder.emailDelivery?.sent ? (
+              {confirmedOrder.emailDelivery?.sent && confirmedOrder.emailDelivery?.mode !== 'sandbox' ? (
                 <div className="space-y-1 text-black">
                   <p>
-                    <strong>Gmail Sent:</strong> Your Order Report PDF was emailed to{' '}
+                    <strong>Email Sent:</strong> Your Order Report PDF was emailed to{' '}
                     <span className="font-mono">{confirmedOrder.emailDelivery.recipient}</span>.
                   </p>
                   <p className="text-[#525252]">
@@ -265,12 +287,12 @@ export default function CartCheckoutPage() {
                 </div>
               ) : confirmedOrder.emailDelivery?.mode === 'failed' ? (
                 <p className="text-black">
-                  <strong>Gmail Delivery Failed:</strong>{' '}
-                  {confirmedOrder.emailDelivery.error || 'Could not reach Gmail SMTP.'} Use the button below to download your PDF or retry email delivery.
+                  <strong>Email Delivery Failed:</strong>{' '}
+                  {confirmedOrder.emailDelivery.error || 'Could not reach email service.'} Use the button below to download your PDF or retry email delivery.
                 </p>
               ) : (
                 <p className="text-[#525252]">
-                  <strong>Email Sandbox Mode:</strong> Your Order Report PDF is generated below. To send real Gmail emails, set <code>GMAIL_USER</code> and <code>GMAIL_APP_PASSWORD</code> in <code>backend/.env</code> and restart the backend.
+                  <strong>Email Sandbox Mode:</strong> Your Order Report PDF is generated below. Configure Brevo HTTPS API, Gmail REST API, or Gmail SMTP in <code>backend/.env</code> to send live emails.
                 </p>
               )}
               {resendState.message && (
@@ -370,8 +392,8 @@ export default function CartCheckoutPage() {
                             {item.partName}
                           </Link>
                           <p className="text-xs text-[#525252]">
-                            SKU: {item.sku} &bull; Unit: &#8377;{item.unitPrice.toFixed(2)} &bull; GST:{' '}
-                            {item.taxRate}%
+                            Part No: {item.partNumber || item.oemNumber || item.sku} &bull; Unit: &#8377;
+                            {item.unitPrice.toFixed(2)} &bull; GST: {item.taxRate}%
                           </p>
                           {item.exceedsStock && (
                             <p className="text-[11px] font-semibold text-black mt-1">
@@ -448,11 +470,10 @@ export default function CartCheckoutPage() {
                               setRecipientName(addr.recipientName || addr.shopName);
                             }
                           }}
-                          className={`px-3 py-1.5 text-xs border ${
-                            deliveryAddress === addr.address
-                              ? 'bg-black text-white border-black'
-                              : 'bg-white text-black border-[#E5E5E5] hover:border-black'
-                          }`}
+                          className={`px-3 py-1.5 text-xs border ${deliveryAddress === addr.address
+                            ? 'bg-black text-white border-black'
+                            : 'bg-white text-black border-[#E5E5E5] hover:border-black'
+                            }`}
                         >
                           {addr.label}
                         </button>
@@ -472,7 +493,7 @@ export default function CartCheckoutPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Payment Gateway</label>
+                    <label className="block text-xs font-semibold mb-1">Payment Method</label>
                     <select
                       value={provider}
                       onChange={(e) => {
@@ -481,10 +502,16 @@ export default function CartCheckoutPage() {
                       }}
                       className="pb-input"
                     >
+                      <option value="cod">Cash on Delivery (Pay on Delivery)</option>
                       <option value="razorpay">Razorpay (UPI / Cards / NetBanking)</option>
                       <option value="stripe">Stripe (Cards / International)</option>
                       <option value="sandbox">Dev Sandbox Instant Checkout</option>
                     </select>
+                    {provider === 'cod' && (
+                      <p className="text-[11px] text-[#525252] mt-1">
+                        No online payment required now. Pay exact invoice total when delivered.
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div>
@@ -540,12 +567,8 @@ export default function CartCheckoutPage() {
                     <span className="text-[#525252]">Total GST / Tax</span>
                     <span>&#8377;{Number(taxTotal).toFixed(2)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#525252]">Shipping</span>
-                    <span>{shippingFee === 0 ? 'FREE' : `₹${Number(shippingFee).toFixed(2)}`}</span>
-                  </div>
                   <div className="border-t border-black pt-3 flex justify-between text-base font-bold">
-                    <span>Grand Total</span>
+                    <span>{provider === 'cod' ? 'Amount Due on Delivery' : 'Grand Total'}</span>
                     <span>&#8377;{Number(grandTotal).toFixed(2)}</span>
                   </div>
                 </div>
@@ -557,14 +580,18 @@ export default function CartCheckoutPage() {
                 <button
                   type="submit"
                   form="checkout-form"
-                  disabled={busy || cart.hasStockIssues || Boolean(pendingStripe)}
+                  disabled={busy || (!directItem && cart.hasStockIssues) || Boolean(pendingStripe)}
                   className="w-full pb-btn-primary"
                 >
                   {busy
-                    ? 'Processing & Verifying Payment...'
+                    ? provider === 'cod'
+                      ? 'Confirming COD Order...'
+                      : 'Processing & Verifying Payment...'
                     : pendingStripe
                       ? 'Complete Card Form Below'
-                      : `Pay ₹${Number(grandTotal).toFixed(2)}`}
+                      : provider === 'cod'
+                        ? `Place COD Order (₹${Number(grandTotal).toFixed(2)})`
+                        : `Pay ₹${Number(grandTotal).toFixed(2)}`}
                 </button>
               </div>
             </div>

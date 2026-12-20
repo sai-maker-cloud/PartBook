@@ -8,7 +8,7 @@ import {
   hmacBlindIndex,
   normalizeMobile
 } from './cryptoService.js';
-import { sendVerificationOtpEmail } from './emailService.js';
+import { isLiveDeliveryMode, sendVerificationOtpEmail } from './emailService.js';
 
 export function generateNumericOtp(length = OTP_CONFIG.LENGTH) {
   const min = 10 ** (length - 1);
@@ -67,13 +67,13 @@ export async function issueEmailOtp({
 
   const info = await sendVerificationOtpEmail({ userEmail, userName, otp, purpose });
   const deliveryMode = info?.deliveryMode || 'sandbox';
-  const emailSent = deliveryMode === 'smtp';
+  const emailSent = isLiveDeliveryMode(deliveryMode);
 
   return {
     otpId: record.id,
     expiresAt,
     maskedEmail: maskEmail(userEmail),
-    provider: deliveryMode === 'smtp' ? 'gmail' : deliveryMode,
+    provider: deliveryMode === 'brevo_api' ? 'brevo' : emailSent ? 'gmail' : deliveryMode,
     emailSent,
     deliveryMode
   };

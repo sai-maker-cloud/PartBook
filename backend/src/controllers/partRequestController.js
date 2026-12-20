@@ -44,7 +44,7 @@ export async function createPartRequest(req, res, next) {
       vehicleMake: data.vehicleMake,
       vehicleModel: data.vehicleModel,
       vehicleYear: data.vehicleYear,
-      oemNumber: data.oemNumber,
+      chassisNumber: data.chassisNumber,
       requiredQuantity: data.requiredQuantity,
       description: data.description,
       referenceImage,
@@ -68,7 +68,7 @@ export async function createPartRequest(req, res, next) {
 export async function getMyPartRequests(req, res, next) {
   try {
     const items = await PartRequest.find({ userId: Number(req.user.id) })
-      .populate('linkedProductId', 'name sku price stock images')
+      .populate('linkedProductId', 'name partNumber sku oemNumber price stock images')
       .sort({ createdAt: -1 });
     return res.json({ success: true, items });
   } catch (err) {
@@ -83,7 +83,7 @@ export async function adminListPartRequests(req, res, next) {
       filter.status = req.query.status;
     }
     const items = await PartRequest.find(filter)
-      .populate('linkedProductId', 'name sku price stock')
+      .populate('linkedProductId', 'name partNumber sku oemNumber price stock')
       .sort({ createdAt: -1 });
     return res.json({ success: true, items });
   } catch (err) {

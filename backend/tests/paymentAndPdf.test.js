@@ -1,25 +1,46 @@
 import crypto from 'crypto';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { Order, OtpVerification, Payment, User, sequelize } from '../src/models/mysql/index.js';
+import { EventEmitter } from 'events';
+import https from 'https';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { env } from '../src/config/env.js';
+import { CartItem, Order, OtpVerification, Payment, User, sequelize } from '../src/models/mysql/index.js';
 import { Product } from '../src/models/mongo/Product.js';
 import {
+  confirmCodOrder,
   confirmPaidOrderAndDeductStock,
   verifySandboxPayment
 } from '../src/controllers/paymentController.js';
 import { encryptPII } from '../src/services/cryptoService.js';
 import * as emailService from '../src/services/emailService.js';
-import { sendOrderConfirmationEmail, sendVerificationOtpEmail } from '../src/services/emailService.js';
+import {
+  clearEmailTransportCache,
+  sendOrderConfirmationEmail,
+  sendVerificationOtpEmail,
+  verifyEmailTransport
+} from '../src/services/emailService.js';
+import * as inventoryService from '../src/services/inventoryService.js';
+import * as orderNotificationService from '../src/services/orderNotificationService.js';
 import { dispatchConfirmedOrderNotifications } from '../src/services/orderNotificationService.js';
 import { issueEmailOtp, verifyEmailOtp } from '../src/services/otpService.js';
 import {
+  createPaymentIntent,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature
 } from '../src/services/paymentService.js';
 import { generateOrderReportPdf } from '../src/services/pdfService.js';
 
 describe('Payments & PDF Order Report Generation', () => {
+  const originalEmailConfig = { ...env.email };
+
   beforeEach(() => {
     vi.restoreAllMocks();
+    Object.assign(env.email, originalEmailConfig);
+    clearEmailTransportCache();
+  });
+
+  afterEach(() => {
+    Object.assign(env.email, originalEmailConfig);
+    clearEmailTransportCache();
   });
   it('verifies Razorpay payment HMAC-SHA256 signatures accurately', () => {
     const secret = 'rzp_test_secret_12345';
@@ -146,7 +167,170 @@ describe('Payments & PDF Order Report Generation', () => {
 
     await verifySandboxPayment(req, res, vi.fn());
     expect(res.statusCode).toBe(403);
-    expect(res.body.message).toContain('Live gateway orders cannot be confirmed via sandbox endpoint');
+    expect(res.body.message).toContain('Live gateway or Cash on Delivery orders cannot be confirmed via sandbox endpoint');
+  });
+
+  it('supports Cash on Delivery intent creation, confirmation (keeping paymentStatus Pending), and rejects sandbox confirmation', async () => {
+    const intent = await createPaymentIntent({
+      provider: 'cod',
+      amountInr: 1180,
+      currency: 'INR',
+      receipt: 'PB-COD-001',
+      notes: {}
+    });
+    expect(intent.provider).toBe('cod');
+    expect(intent.sandbox).toBe(false);
+    expect(intent.providerOrderId).toMatch(/^cod_ord_/);
+
+    // Block sandbox endpoint for COD
+    vi.spyOn(Payment, 'findOne').mockResolvedValueOnce({
+      id: 101,
+      orderId: 61,
+      userId: 7,
+      provider: 'cod',
+      providerOrderId: intent.providerOrderId
+    });
+    const sbxRes = {
+      statusCode: 200,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        this.body = payload;
+        return this;
+      }
+    };
+    await verifySandboxPayment(
+      { user: { id: 7 }, body: { orderId: 61, paymentMethod: 'upi' } },
+      sbxRes,
+      vi.fn()
+    );
+    expect(sbxRes.statusCode).toBe(403);
+
+    // Confirm COD order cleanly
+    const mockPayment = {
+      id: 101,
+      orderId: 61,
+      userId: 7,
+      provider: 'cod',
+      update: vi.fn(async function update(patch) {
+        Object.assign(this, patch);
+        return this;
+      }),
+      reload: vi.fn(async function reload() {
+        return this;
+      })
+    };
+    const mockOrder = {
+      id: 61,
+      userId: 7,
+      orderNumber: 'PB-20261220-COD01',
+      invoiceNumber: 'INV-PB-20261220-COD01',
+      customerEmail: 'buyer@gmail.com',
+      status: 'Pending',
+      paymentStatus: 'Pending',
+      confirmedAt: null,
+      grandTotal: 1180,
+      items: [{ productMongoId: '507f1f77bcf86cd799439011', partName: 'Oil Filter', unitPrice: 1000, quantity: 1 }],
+      update: vi.fn(async function update(patch) {
+        Object.assign(this, patch);
+        return this;
+      }),
+      reload: vi.fn(async function reload() {
+        return this;
+      })
+    };
+
+    vi.spyOn(Payment, 'findOne').mockResolvedValueOnce(mockPayment);
+    vi.spyOn(sequelize, 'transaction').mockImplementationOnce(async (cb) => cb({ LOCK: { UPDATE: 'UPDATE' } }));
+    vi.spyOn(Order, 'findByPk').mockResolvedValueOnce(mockOrder);
+    vi.spyOn(Product, 'find').mockResolvedValueOnce([
+      { _id: '507f1f77bcf86cd799439011', isActive: true, price: 1000 }
+    ]);
+    const stockSpy = vi
+      .spyOn(inventoryService, 'deductOrderStock')
+      .mockResolvedValueOnce({ deducted: [], lowStockProducts: [] });
+    const cartSpy = vi.spyOn(CartItem, 'destroy').mockResolvedValueOnce(1);
+    const notifSpy = vi
+      .spyOn(orderNotificationService, 'dispatchConfirmedOrderNotifications')
+      .mockResolvedValueOnce({ sent: true, mode: 'sandbox', recipient: 'buyer@gmail.com' });
+
+    const codRes = {
+      statusCode: 200,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        this.body = payload;
+        return this;
+      }
+    };
+    await confirmCodOrder(
+      { user: { id: 7 }, body: { orderId: 61, clearCart: true } },
+      codRes,
+      vi.fn()
+    );
+
+    expect(codRes.statusCode).toBe(200);
+    expect(codRes.body.paymentMethod).toBe('cod');
+    expect(stockSpy).toHaveBeenCalledTimes(1);
+    expect(cartSpy).toHaveBeenCalledWith({ where: { userId: 7 }, transaction: expect.anything() });
+    expect(mockOrder.status).toBe('Confirmed');
+    expect(mockOrder.paymentStatus).toBe('Pending');
+    expect(mockPayment.status).toBe('created');
+    expect(mockPayment.verifiedVia).toBe('cod');
+    expect(notifSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds Cash on Delivery confirmation email and PDF invoice with Amount Due wording', async () => {
+    const orderData = {
+      orderNumber: 'PB-20261220-COD02',
+      invoiceNumber: 'INV-PB-20261220-COD02',
+      createdAt: new Date(),
+      status: 'Confirmed',
+      paymentStatus: 'Pending',
+      customerNameSnapshot: 'Vikram Motors',
+      subtotal: 1000,
+      taxTotal: 180,
+      shippingFee: 0,
+      grandTotal: 1180,
+      currency: 'INR',
+      confirmedAt: new Date()
+    };
+    const paymentData = {
+      provider: 'cod',
+      providerOrderId: 'cod_ord_abc',
+      providerPaymentId: 'COD-PB-20261220-COD02',
+      paymentMethod: 'cod',
+      status: 'created'
+    };
+
+    const pdfBuffer = await generateOrderReportPdf({
+      order: orderData,
+      items: [],
+      payment: paymentData,
+      customerMobile: '+919876543210',
+      deliveryAddress: 'Plot 10, Auto Hub, Pune'
+    });
+    expect(Buffer.isBuffer(pdfBuffer)).toBe(true);
+    expect(pdfBuffer.subarray(0, 5).toString('utf8')).toBe('%PDF-');
+
+    const mailInfo = await sendOrderConfirmationEmail({
+      userEmail: 'vikram@gmail.com',
+      order: orderData,
+      items: [],
+      payment: paymentData,
+      deliveryAddress: 'Plot 10, Auto Hub, Pune',
+      pdfBuffer
+    });
+    const parsed = JSON.parse(mailInfo.message);
+    expect(parsed.subject).toContain('Cash on Delivery');
+    expect(parsed.html).toContain('Amount Due on Delivery');
+    expect(parsed.html).toContain('Pending (Cash on Delivery)');
   });
 
   it('rejects partial payment amounts and leaves order unconfirmed', async () => {
@@ -208,8 +392,8 @@ describe('Payments & PDF Order Report Generation', () => {
         paymentStatus: 'Paid',
         subtotal: 1000,
         taxTotal: 180,
-        shippingFee: 99,
-        grandTotal: 1279,
+        shippingFee: 0,
+        grandTotal: 1180,
         currency: 'INR',
         confirmedAt: new Date()
       },
@@ -242,10 +426,11 @@ describe('Payments & PDF Order Report Generation', () => {
 
     const parsed = JSON.parse(mailInfo.message);
     expect(parsed.to[0].address).toBe('buyer@gmail.com');
-    expect(parsed.subject).toContain('INR 1279.00 Paid');
+    expect(parsed.subject).toContain('INR 1180.00 Paid');
     expect(parsed.html).toContain('Bosch Oil Filter');
     expect(parsed.html).toContain('pay_998877');
-    expect(parsed.html).toContain('INR 1279.00');
+    expect(parsed.html).toContain('INR 1180.00');
+    expect(parsed.html).not.toContain('Shipping:');
     expect(parsed.attachments).toHaveLength(1);
     expect(parsed.attachments[0].filename).toBe('PB-20261217-TEST01-Order-Report.pdf');
   });
@@ -264,8 +449,8 @@ describe('Payments & PDF Order Report Generation', () => {
         paymentStatus: 'Paid',
         subtotal: 500,
         taxTotal: 90,
-        shippingFee: 99,
-        grandTotal: 689,
+        shippingFee: 0,
+        grandTotal: 590,
         currency: 'INR',
         confirmedAt: new Date(),
         items: [
@@ -384,5 +569,161 @@ describe('Payments & PDF Order Report Generation', () => {
     });
     expect(verified.ok).toBe(true);
     expect(userUpdateSpy).toHaveBeenCalledWith({ isVerified: true }, { where: { id: 91 } });
+  });
+
+  it('sends emails and PDF attachments over HTTPS port 443 via Gmail REST API (Render Free friendly)', async () => {
+    env.email.gmailUser = 'orderpartbook@gmail.com';
+    env.email.fromAddress = 'orderpartbook@gmail.com';
+    env.email.gmailApiClientId = 'test-client-id';
+    env.email.gmailApiClientSecret = 'test-client-secret';
+    env.email.gmailApiRefreshToken = 'test-refresh-token';
+
+    const recordedCalls = [];
+    vi.spyOn(https, 'request').mockImplementation((options, onResponse) => {
+      const req = new EventEmitter();
+      const chunks = [];
+      req.setTimeout = () => {};
+      req.destroy = (err) => req.emit('error', err);
+      req.write = (chunk) => chunks.push(Buffer.from(chunk));
+      req.end = () => {
+        const bodyText = Buffer.concat(chunks).toString('utf8');
+        const fullUrl = `https://${options.hostname}${options.path}`;
+        recordedCalls.push({ url: fullUrl, options, body: bodyText });
+
+        const res = new EventEmitter();
+        if (fullUrl.includes('oauth2.googleapis.com/token')) {
+          res.statusCode = 200;
+          res.statusMessage = 'OK';
+          onResponse(res);
+          res.emit(
+            'data',
+            Buffer.from(JSON.stringify({ access_token: 'ya29.test_access_token', expires_in: 3600 }))
+          );
+          res.emit('end');
+          return;
+        }
+        if (fullUrl.includes('gmail.googleapis.com/gmail/v1/users/me/messages/send')) {
+          res.statusCode = 200;
+          res.statusMessage = 'OK';
+          onResponse(res);
+          res.emit('data', Buffer.from(JSON.stringify({ id: 'gmail_msg_443_ok' })));
+          res.emit('end');
+          return;
+        }
+        req.emit('error', new Error(`Unexpected HTTPS URL: ${fullUrl}`));
+      };
+      return req;
+    });
+
+    const verified = await verifyEmailTransport();
+    expect(verified.verified).toBe(true);
+    expect(verified.mode).toBe('gmail_api');
+
+    const sent = await sendOrderConfirmationEmail({
+      userEmail: 'buyer@gmail.com',
+      order: {
+        orderNumber: 'PB-GMAIL-API-01',
+        invoiceNumber: 'INV-PB-GMAIL-API-01',
+        customerNameSnapshot: 'Rajesh Sharma',
+        paymentStatus: 'Paid',
+        subtotal: 500,
+        taxTotal: 90,
+        grandTotal: 590,
+        currency: 'INR',
+        confirmedAt: new Date()
+      },
+      items: [],
+      payment: { provider: 'sandbox', providerPaymentId: 'pay_443', paymentMethod: 'upi' },
+      deliveryAddress: '42 MG Road, Gurugram',
+      pdfBuffer: Buffer.from('%PDF-1.4 dummy-invoice')
+    });
+
+    expect(sent.deliveryMode).toBe('gmail_api');
+    expect(sent.deliverySent).toBe(true);
+    expect(sent.messageId).toBe('gmail_msg_443_ok');
+    expect(recordedCalls).toHaveLength(2);
+    expect(recordedCalls[0].options.family).toBe(4);
+
+    const sendCall = recordedCalls.find((c) => c.url.includes('messages/send'));
+    const bodyJson = JSON.parse(sendCall.body);
+    const decodedMime = Buffer.from(bodyJson.raw, 'base64url').toString('utf8');
+    expect(decodedMime).toContain('To: buyer@gmail.com');
+    expect(decodedMime).toContain('PB-GMAIL-API-01-Order-Report.pdf');
+  });
+
+  it('sends emails and base64 PDF attachments over HTTPS port 443 via Brevo HTTP API', async () => {
+    env.email.brevoApiKey = 'xkeysib-test-key';
+    env.email.fromAddress = 'orders@partbook.shop';
+    env.email.fromName = 'Partbook';
+
+    const recordedCalls = [];
+    vi.spyOn(https, 'request').mockImplementation((options, onResponse) => {
+      const req = new EventEmitter();
+      const chunks = [];
+      req.setTimeout = () => {};
+      req.destroy = (err) => req.emit('error', err);
+      req.write = (chunk) => chunks.push(Buffer.from(chunk));
+      req.end = () => {
+        const bodyText = Buffer.concat(chunks).toString('utf8');
+        const fullUrl = `https://${options.hostname}${options.path}`;
+        recordedCalls.push({ url: fullUrl, options, body: bodyText });
+
+        const res = new EventEmitter();
+        if (fullUrl.includes('/v3/account')) {
+          res.statusCode = 200;
+          res.statusMessage = 'OK';
+          onResponse(res);
+          res.emit('data', Buffer.from(JSON.stringify({ email: 'orders@partbook.shop' })));
+          res.emit('end');
+          return;
+        }
+        if (fullUrl.includes('/v3/smtp/email')) {
+          res.statusCode = 201;
+          res.statusMessage = 'Created';
+          onResponse(res);
+          res.emit('data', Buffer.from(JSON.stringify({ messageId: '<brevo_443_ok@brevo>' })));
+          res.emit('end');
+          return;
+        }
+        req.emit('error', new Error(`Unexpected HTTPS URL: ${fullUrl}`));
+      };
+      return req;
+    });
+
+    const verified = await verifyEmailTransport();
+    expect(verified.verified).toBe(true);
+    expect(verified.mode).toBe('brevo_api');
+
+    const sent = await sendOrderConfirmationEmail({
+      userEmail: 'buyer@gmail.com',
+      order: {
+        orderNumber: 'PB-BREVO-API-01',
+        invoiceNumber: 'INV-PB-BREVO-API-01',
+        customerNameSnapshot: 'Rajesh Sharma',
+        paymentStatus: 'Paid',
+        subtotal: 500,
+        taxTotal: 90,
+        grandTotal: 590,
+        currency: 'INR',
+        confirmedAt: new Date()
+      },
+      items: [],
+      payment: { provider: 'sandbox', providerPaymentId: 'pay_brevo', paymentMethod: 'upi' },
+      deliveryAddress: '42 MG Road, Gurugram',
+      pdfBuffer: Buffer.from('%PDF-1.4 brevo-invoice')
+    });
+
+    expect(sent.deliveryMode).toBe('brevo_api');
+    expect(sent.deliverySent).toBe(true);
+    expect(sent.messageId).toBe('<brevo_443_ok@brevo>');
+
+    const sendCall = recordedCalls.find((c) => c.url.includes('/v3/smtp/email'));
+    expect(sendCall.options.family).toBe(4);
+    const payload = JSON.parse(sendCall.body);
+    expect(payload.sender.email).toBe('orders@partbook.shop');
+    expect(payload.attachment[0].name).toBe('PB-BREVO-API-01-Order-Report.pdf');
+    expect(Buffer.from(payload.attachment[0].content, 'base64').toString('utf8')).toBe(
+      '%PDF-1.4 brevo-invoice'
+    );
   });
 });

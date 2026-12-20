@@ -3,6 +3,7 @@ import { Admin } from '../models/mysql/index.js';
 import { hashToken } from '../services/cryptoService.js';
 import {
   ADMIN_REFRESH_COOKIE,
+  getClearCookieOptions,
   getRefreshCookieOptions,
   signAdminAccessToken,
   signAdminRefreshToken,
@@ -93,7 +94,7 @@ export async function logoutAdmin(req, res, next) {
         // Ignore expired cookie
       }
     }
-    res.clearCookie(ADMIN_REFRESH_COOKIE, { path: '/api/admin/auth' });
+    res.clearCookie(ADMIN_REFRESH_COOKIE, getClearCookieOptions('/api/admin/auth'));
     return res.json({ success: true, message: 'Admin logged out' });
   } catch (err) {
     next(err);

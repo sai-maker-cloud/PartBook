@@ -1,5 +1,4 @@
 import { DEFAULT_CATEGORY_TAX_RATES } from '../config/constants.js';
-import { env } from '../config/env.js';
 import { CategoryTaxRate } from '../models/mysql/index.js';
 
 export function round2(value) {
@@ -38,11 +37,13 @@ export function calculateOrderTotals(itemsWithProducts, categoryRateMap = DEFAUL
     subtotal = round2(subtotal + itemSubtotal);
     taxTotal = round2(taxTotal + taxAmount);
 
+    const resolvedPartNumber = product.partNumber || product.oemNumber || product.sku;
+
     return {
       productMongoId: String(product._id),
       sku: product.sku,
       partName: product.name,
-      oemNumber: product.oemNumber || '',
+      oemNumber: product.oemNumber || resolvedPartNumber || '',
       category: product.category,
       quantity: qty,
       unitPrice,
@@ -51,7 +52,8 @@ export function calculateOrderTotals(itemsWithProducts, categoryRateMap = DEFAUL
       lineTotal,
       metadataSnapshot: {
         brand: product.brand,
-        oemNumber: product.oemNumber,
+        partNumber: resolvedPartNumber,
+        oemNumber: product.oemNumber || resolvedPartNumber,
         technicalSpecs: product.technicalSpecs || [],
         compatibleVehicles: product.compatibleVehicles || [],
         primaryImage: product.images?.[0]?.url || ''
@@ -59,12 +61,8 @@ export function calculateOrderTotals(itemsWithProducts, categoryRateMap = DEFAUL
     };
   });
 
-  const shippingFee =
-    subtotal === 0 || subtotal >= env.commerce.freeShippingThreshold
-      ? 0
-      : round2(env.commerce.defaultShippingFee);
-
-  const grandTotal = round2(subtotal + taxTotal + shippingFee);
+  const shippingFee = 0;
+  const grandTotal = round2(subtotal + taxTotal);
 
   return {
     items: calculatedItems,

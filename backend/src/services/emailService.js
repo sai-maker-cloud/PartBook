@@ -1,17 +1,47 @@
+import https from 'https';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 
 let cachedTransporter = null;
 let cachedPortMode = '465';
+let cachedGmailToken = { accessToken: '', expiresAt: 0, cacheKey: '' };
+
+export function clearEmailTransportCache() {
+  cachedTransporter = null;
+  cachedGmailToken = { accessToken: '', expiresAt: 0, cacheKey: '' };
+}
+
+export function isBrevoApiConfigured() {
+  return Boolean(env.email.brevoApiKey);
+}
+
+export function isGmailApiConfigured() {
+  return Boolean(
+    env.email.gmailApiClientId && env.email.gmailApiClientSecret && env.email.gmailApiRefreshToken
+  );
+}
 
 function isCustomSmtpConfigured() {
   return Boolean(env.email.smtpHost && env.email.smtpUser && env.email.smtpPass);
 }
 
+function isGmailAppPasswordSmtpConfigured() {
+  return Boolean(env.email.gmailUser && env.email.gmailAppPassword);
+}
+
+export function getActiveEmailMode() {
+  if (isBrevoApiConfigured()) return 'brevo_api';
+  if (isGmailApiConfigured()) return 'gmail_api';
+  if (isCustomSmtpConfigured() || isGmailAppPasswordSmtpConfigured()) return 'smtp';
+  return 'sandbox';
+}
+
+export function isLiveDeliveryMode(mode) {
+  return mode === 'brevo_api' || mode === 'gmail_api' || mode === 'smtp';
+}
+
 export function isGmailSmtpConfigured() {
-  return Boolean(
-    isCustomSmtpConfigured() || (env.email.gmailUser && env.email.gmailAppPassword)
-  );
+  return getActiveEmailMode() !== 'sandbox';
 }
 
 function createSmtpTransporter(portMode = '465') {
@@ -54,7 +84,7 @@ function createSmtpTransporter(portMode = '465') {
 function getTransporter(portMode = cachedPortMode) {
   if (cachedTransporter && cachedPortMode === portMode) return cachedTransporter;
 
-  if (isGmailSmtpConfigured()) {
+  if (isCustomSmtpConfigured() || isGmailAppPasswordSmtpConfigured()) {
     cachedPortMode = portMode;
     cachedTransporter = createSmtpTransporter(portMode);
   } else {
@@ -66,6 +96,169 @@ function getTransporter(portMode = cachedPortMode) {
   return cachedTransporter;
 }
 
+function httpsJsonRequest(urlString, { method = 'GET', headers = {}, body = '', timeoutMs = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = new URL(urlString);
+    const reqHeaders = { ...headers };
+    if (body && !reqHeaders['Content-Length']) {
+      reqHeaders['Content-Length'] = Buffer.byteLength(body);
+    }
+
+    const req = https.request(
+      {
+        protocol: parsedUrl.protocol,
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port || 443,
+        path: `${parsedUrl.pathname}${parsedUrl.search}`,
+        method,
+        headers: reqHeaders,
+        family: 4
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          const rawText = Buffer.concat(chunks).toString('utf8');
+          let data = {};
+          try {
+            data = rawText ? JSON.parse(rawText) : {};
+          } catch {
+            data = {};
+          }
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            status: res.statusCode || 0,
+            statusText: res.statusMessage || '',
+            data
+          });
+        });
+      }
+    );
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`HTTPS request timed out after ${timeoutMs}ms`));
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function getGmailApiAccessToken() {
+  const cacheKey = `${env.email.gmailApiClientId}:${env.email.gmailApiRefreshToken}`;
+  if (
+    cachedGmailToken.accessToken &&
+    cachedGmailToken.cacheKey === cacheKey &&
+    Date.now() < cachedGmailToken.expiresAt - 60_000
+  ) {
+    return cachedGmailToken.accessToken;
+  }
+
+  const body = new URLSearchParams({
+    client_id: env.email.gmailApiClientId,
+    client_secret: env.email.gmailApiClientSecret,
+    refresh_token: env.email.gmailApiRefreshToken,
+    grant_type: 'refresh_token'
+  });
+
+  const tokenRes = await httpsJsonRequest('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+    timeoutMs: 15000
+  });
+
+  const tokenData = tokenRes.data || {};
+  if (!tokenRes.ok || !tokenData.access_token) {
+    throw new Error(
+      `Gmail OAuth2 token refresh failed (${tokenRes.status}): ${tokenData.error_description || tokenData.error || 'Unknown error'}`
+    );
+  }
+
+  cachedGmailToken = {
+    accessToken: tokenData.access_token,
+    expiresAt: Date.now() + Number(tokenData.expires_in || 3600) * 1000,
+    cacheKey
+  };
+  return cachedGmailToken.accessToken;
+}
+
+async function buildRawMimeBase64Url(mailOptions) {
+  const streamTransporter = nodemailer.createTransport({
+    streamTransport: true,
+    newline: 'windows',
+    buffer: true
+  });
+  const compiled = await streamTransporter.sendMail(mailOptions);
+  return Buffer.from(compiled.message).toString('base64url');
+}
+
+async function sendViaGmailApi(mailOptions) {
+  const accessToken = await getGmailApiAccessToken();
+  const raw = await buildRawMimeBase64Url(mailOptions);
+
+  const res = await httpsJsonRequest('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ raw }),
+    timeoutMs: 15000
+  });
+
+  const data = res.data || {};
+  if (!res.ok) {
+    throw new Error(
+      `Gmail REST API failed (${res.status}): ${data?.error?.message || res.statusText || 'Unknown error'}`
+    );
+  }
+
+  return { messageId: data.id || data.threadId || 'gmail-api-sent' };
+}
+
+async function sendViaBrevoApi({ to, subject, html, plainText, senderName, senderEmail, attachments }) {
+  if (!senderEmail) {
+    throw new Error('BREVO_API_KEY requires EMAIL_FROM or GMAIL_USER to be configured');
+  }
+
+  const payload = {
+    sender: { name: senderName, email: senderEmail },
+    to: [{ email: to }],
+    subject,
+    htmlContent: html,
+    textContent: plainText,
+    replyTo: { email: senderEmail, name: senderName }
+  };
+
+  if (attachments.length > 0) {
+    payload.attachment = attachments.map((att) => ({
+      name: att.filename || 'attachment.pdf',
+      content: att.content.toString('base64')
+    }));
+  }
+
+  const res = await httpsJsonRequest('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'api-key': env.email.brevoApiKey
+    },
+    body: JSON.stringify(payload),
+    timeoutMs: 15000
+  });
+
+  const data = res.data || {};
+  if (!res.ok) {
+    throw new Error(
+      `Brevo HTTPS API failed (${res.status}): ${data?.message || data?.code || res.statusText || 'Unknown error'}`
+    );
+  }
+
+  return { messageId: data.messageId || 'brevo-api-sent' };
+}
+
 function isRetryableNetworkError(err) {
   const code = String(err?.code || '').toUpperCase();
   return ['ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'ENETUNREACH', 'EHOSTUNREACH', 'ECONNRESET'].includes(
@@ -74,11 +267,45 @@ function isRetryableNetworkError(err) {
 }
 
 export async function verifyEmailTransport() {
-  if (!isGmailSmtpConfigured()) {
+  const activeMode = getActiveEmailMode();
+  if (activeMode === 'sandbox') {
     console.info(
-      '[Partbook Email] Running in Sandbox mode (configure SMTP_* or GMAIL_USER + GMAIL_APP_PASSWORD in backend/.env).'
+      '[Partbook Email] Running in Sandbox mode (configure BREVO_API_KEY, GMAIL_API_*, SMTP_*, or GMAIL_USER + GMAIL_APP_PASSWORD in backend/.env).'
     );
     return { configured: false, verified: false, mode: 'sandbox' };
+  }
+
+  if (activeMode === 'brevo_api') {
+    try {
+      const res = await httpsJsonRequest('https://api.brevo.com/v3/account', {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          'api-key': env.email.brevoApiKey
+        },
+        timeoutMs: 10000
+      });
+      if (!res.ok) {
+        const data = res.data || {};
+        throw new Error(`HTTP ${res.status}: ${data?.message || res.statusText}`);
+      }
+      console.info('[Partbook Email] Brevo HTTPS API (port 443) verified and ready.');
+      return { configured: true, verified: true, mode: 'brevo_api' };
+    } catch (err) {
+      console.error('[Partbook Email Warning] Brevo HTTPS API verification failed:', err.message);
+      return { configured: true, verified: false, mode: 'brevo_api', error: err.message };
+    }
+  }
+
+  if (activeMode === 'gmail_api') {
+    try {
+      await getGmailApiAccessToken();
+      console.info('[Partbook Email] Gmail REST API (OAuth2 HTTPS port 443) verified and ready.');
+      return { configured: true, verified: true, mode: 'gmail_api' };
+    } catch (err) {
+      console.error('[Partbook Email Warning] Gmail REST API verification failed:', err.message);
+      return { configured: true, verified: false, mode: 'gmail_api', error: err.message };
+    }
   }
 
   if (isCustomSmtpConfigured()) {
@@ -114,7 +341,11 @@ export async function verifyEmailTransport() {
         return { configured: true, verified: true, mode: 'smtp', port: 587 };
       } catch (fallbackErr) {
         cachedTransporter = null;
-        console.error('[Partbook Email Warning] Gmail SMTP verification failed:', fallbackErr.message);
+        console.error(
+          '[Partbook Email Warning] Gmail SMTP (ports 465/587) verification failed:',
+          fallbackErr.message,
+          '(On Render Free Tier, configure BREVO_API_KEY or Gmail REST API on port 443.)'
+        );
         return { configured: true, verified: false, mode: 'smtp', error: fallbackErr.message };
       }
     }
@@ -184,11 +415,10 @@ function wrapMonochromeTemplate({ title, subtitle, bodyHtml, ctaLabel, ctaUrl })
       </div>
       <h2 style="font-size:17px;font-weight:700;color:#000000;margin:0 0 12px;">${title}</h2>
       ${bodyHtml}
-      ${
-        showCta
-          ? `<p style="margin-top:18px;"><a href="${ctaUrl}" style="display:inline-block;background:#000000;color:#FFFFFF;text-decoration:none;padding:10px 18px;font-size:13px;font-weight:600;">${ctaLabel}</a></p>`
-          : ''
-      }
+      ${showCta
+      ? `<p style="margin-top:18px;"><a href="${ctaUrl}" style="display:inline-block;background:#000000;color:#FFFFFF;text-decoration:none;padding:10px 18px;font-size:13px;font-weight:600;">${ctaLabel}</a></p>`
+      : ''
+    }
       <p style="margin-top:22px;padding-top:12px;border-top:1px solid #E5E5E5;font-size:12px;color:#525252;">
         Partbook Store - Reply directly to this email if you need any assistance with your order.
       </p>
@@ -202,8 +432,11 @@ async function sendMail({ to, subject, html, text = '', attachments = [] }) {
     throw new Error(`Invalid recipient email address: ${to || 'empty'}`);
   }
 
-  const smtpConfigured = isGmailSmtpConfigured();
-  const senderEmail = env.email.fromAddress || env.email.gmailUser;
+  const activeMode = getActiveEmailMode();
+  const senderEmail =
+    activeMode === 'gmail_api'
+      ? env.email.gmailUser || env.email.fromAddress
+      : env.email.fromAddress || env.email.gmailUser;
   const senderName = env.email.fromName || 'Partbook';
   const fromAddress = senderEmail
     ? `"${senderName}" <${senderEmail}>`
@@ -229,33 +462,63 @@ async function sendMail({ to, subject, html, text = '', attachments = [] }) {
   };
 
   let info;
-  try {
-    info = await getTransporter(isCustomSmtpConfigured() ? 'custom' : cachedPortMode).sendMail(mailOptions);
-  } catch (err) {
-    cachedTransporter = null;
-    if (smtpConfigured && !isCustomSmtpConfigured() && isRetryableNetworkError(err)) {
-      const altPort = cachedPortMode === '465' ? '587' : '465';
-      try {
-        info = await getTransporter(altPort).sendMail(mailOptions);
-      } catch (retryErr) {
-        cachedTransporter = null;
-        console.error(`[Partbook Email Error] To: ${to} | Subject: ${subject} | ${retryErr.message}`);
-        throw retryErr;
-      }
-    } else {
+  if (activeMode === 'brevo_api') {
+    try {
+      info = await sendViaBrevoApi({
+        to,
+        subject,
+        html,
+        plainText,
+        senderName,
+        senderEmail,
+        attachments: normalizedAttachments
+      });
+    } catch (err) {
       console.error(`[Partbook Email Error] To: ${to} | Subject: ${subject} | ${err.message}`);
       throw err;
     }
+  } else if (activeMode === 'gmail_api') {
+    try {
+      info = await sendViaGmailApi(mailOptions);
+    } catch (err) {
+      console.error(`[Partbook Email Error] To: ${to} | Subject: ${subject} | ${err.message}`);
+      throw err;
+    }
+  } else {
+    try {
+      info = await getTransporter(isCustomSmtpConfigured() ? 'custom' : cachedPortMode).sendMail(
+        mailOptions
+      );
+    } catch (err) {
+      cachedTransporter = null;
+      if (activeMode === 'smtp' && !isCustomSmtpConfigured() && isRetryableNetworkError(err)) {
+        const altPort = cachedPortMode === '465' ? '587' : '465';
+        try {
+          info = await getTransporter(altPort).sendMail(mailOptions);
+        } catch (retryErr) {
+          cachedTransporter = null;
+          console.error(
+            `[Partbook Email Error] To: ${to} | Subject: ${subject} | ${retryErr.message}`
+          );
+          throw retryErr;
+        }
+      } else {
+        console.error(`[Partbook Email Error] To: ${to} | Subject: ${subject} | ${err.message}`);
+        throw err;
+      }
+    }
   }
 
-  if (!smtpConfigured) {
+  if (activeMode === 'sandbox') {
     console.info(`[Partbook Email Sandbox] To: ${to} | Subject: ${subject}`);
   } else {
-    console.info(`[Partbook Email Sent] To: ${to} | Subject: ${subject} | MessageId: ${info.messageId}`);
+    console.info(
+      `[Partbook Email Sent] Mode: ${activeMode} | To: ${to} | Subject: ${subject} | MessageId: ${info.messageId}`
+    );
   }
 
-  info.deliveryMode = smtpConfigured ? 'smtp' : 'sandbox';
-  info.deliverySent = true;
+  info.deliveryMode = activeMode;
+  info.deliverySent = isLiveDeliveryMode(activeMode);
   info.recipient = to;
   return info;
 }
@@ -270,13 +533,14 @@ function buildItemsTableHtml(items = []) {
       const vehText = Array.isArray(meta.compatibleVehicles) && meta.compatibleVehicles.length > 0
         ? meta.compatibleVehicles.slice(0, 2).map((v) => `${v.make} ${v.model} (${v.yearFrom}-${v.yearTo})`).join('; ')
         : '';
-      const oemCode = item.oemNumber || meta.oemNumber || 'N/A';
+      const partNumber =
+        item.partNumber || meta.partNumber || item.oemNumber || meta.oemNumber || item.sku || 'N/A';
 
       return `
       <tr>
         <td>
           <strong>${escapeHtml(item.partName)}</strong><br/>
-          <span style="color:#525252;font-size:12px;">Brand: ${escapeHtml(meta.brand || 'OEM')} | ID: ${escapeHtml(item.productMongoId)} | SKU: ${escapeHtml(item.sku)} | OEM: ${escapeHtml(oemCode)}</span>
+          <span style="color:#525252;font-size:12px;">Brand: ${escapeHtml(meta.brand || 'Standard')} | ID: ${escapeHtml(item.productMongoId)} | Part No: ${escapeHtml(partNumber)}</span>
           ${specsText ? `<br/><span style="color:#525252;font-size:11px;">Specs: ${escapeHtml(specsText)}</span>` : ''}
           ${vehText ? `<br/><span style="color:#525252;font-size:11px;">Fits: ${escapeHtml(vehText)}</span>` : ''}
         </td>
@@ -311,25 +575,43 @@ export async function sendOrderConfirmationEmail({
   deliveryAddress,
   pdfBuffer
 }) {
+  const isCod = payment?.provider === 'cod' || payment?.paymentMethod === 'cod';
+  const isCodPending = isCod && order.paymentStatus !== 'Paid';
+  const amountLabel = isCodPending ? 'Amount Due on Delivery' : 'Amount Paid';
+  const paymentStatusLabel = isCodPending
+    ? 'Pending (Cash on Delivery)'
+    : isCod
+      ? 'Paid (Cash Collected)'
+      : escapeHtml(order.paymentStatus || 'Paid');
+  const methodLabel = isCod
+    ? 'Cash on Delivery (COD)'
+    : `${escapeHtml((payment?.provider || 'Online').toUpperCase())} (${escapeHtml(payment?.paymentMethod || 'Online')})`;
+
   const html = wrapMonochromeTemplate({
     title: `Order Confirmed — ${escapeHtml(order.orderNumber)}`,
-    subtitle: 'ORDER CONFIRMATION & PAYMENT RECEIPT',
+    subtitle: isCodPending
+      ? 'ORDER CONFIRMATION — CASH ON DELIVERY'
+      : 'ORDER CONFIRMATION & PAYMENT RECEIPT',
     bodyHtml: `
       <p>Hello <strong>${escapeHtml(order.customerNameSnapshot || 'Customer')}</strong>,</p>
-      <p>Thank you for your purchase. Full payment has been verified and your order <strong>${escapeHtml(order.orderNumber)}</strong> (Invoice <strong>${escapeHtml(order.invoiceNumber)}</strong>) is now confirmed.</p>
+      <p>${
+        isCodPending
+          ? `Thank you for your order! Your Cash on Delivery order <strong>${escapeHtml(order.orderNumber)}</strong> (Invoice <strong>${escapeHtml(order.invoiceNumber)}</strong>) is confirmed. Please keep <strong>INR ${Number(order.grandTotal).toFixed(2)}</strong> ready at delivery.`
+          : `Thank you for your purchase. Full payment has been verified and your order <strong>${escapeHtml(order.orderNumber)}</strong> (Invoice <strong>${escapeHtml(order.invoiceNumber)}</strong>) is now confirmed.`
+      }</p>
       <table>
         <tbody>
-          <tr><th>Amount Paid</th><td><strong>INR ${Number(order.grandTotal).toFixed(2)} (${escapeHtml(order.currency || 'INR')})</strong></td></tr>
-          <tr><th>Payment Status</th><td><strong>${escapeHtml(order.paymentStatus || 'Paid')}</strong></td></tr>
-          <tr><th>Payment Transaction ID</th><td style="font-family:monospace;">${escapeHtml(payment?.providerPaymentId || payment?.providerOrderId || 'Verified')}</td></tr>
-          <tr><th>Payment Method</th><td>${escapeHtml((payment?.provider || 'Online').toUpperCase())} (${escapeHtml(payment?.paymentMethod || 'Online')})</td></tr>
+          <tr><th>${amountLabel}</th><td><strong>INR ${Number(order.grandTotal).toFixed(2)} (${escapeHtml(order.currency || 'INR')})</strong></td></tr>
+          <tr><th>Payment Status</th><td><strong>${paymentStatusLabel}</strong></td></tr>
+          <tr><th>Payment Reference</th><td style="font-family:monospace;">${escapeHtml(payment?.providerPaymentId || payment?.providerOrderId || 'Verified')}</td></tr>
+          <tr><th>Payment Method</th><td>${methodLabel}</td></tr>
           <tr><th>Order Timestamp</th><td>${new Date(order.confirmedAt || order.createdAt || Date.now()).toUTCString()}</td></tr>
           <tr><th>Delivery Address</th><td>${escapeHtml(deliveryAddress || 'Registered Address')}</td></tr>
         </tbody>
       </table>
       ${buildItemsTableHtml(items)}
-      <p><strong>Subtotal:</strong> INR ${Number(order.subtotal).toFixed(2)} &nbsp;|&nbsp; <strong>GST:</strong> INR ${Number(order.taxTotal).toFixed(2)} &nbsp;|&nbsp; <strong>Shipping:</strong> INR ${Number(order.shippingFee).toFixed(2)}<br/>
-      <strong>Total Amount Paid: INR ${Number(order.grandTotal).toFixed(2)}</strong></p>
+      <p><strong>Subtotal:</strong> INR ${Number(order.subtotal).toFixed(2)} &nbsp;|&nbsp; <strong>GST:</strong> INR ${Number(order.taxTotal).toFixed(2)}<br/>
+      <strong>${isCodPending ? 'Total Amount Due on Delivery' : 'Total Amount Paid'}: INR ${Number(order.grandTotal).toFixed(2)}</strong></p>
       <p>Your structured Order Report &amp; Tax Invoice PDF is attached to this email.</p>`,
     ctaLabel: 'Track Order in Partbook',
     ctaUrl: `${env.cors.userFrontendUrl}/dashboard`
@@ -337,17 +619,19 @@ export async function sendOrderConfirmationEmail({
 
   return sendMail({
     to: userEmail,
-    subject: `Partbook Order Confirmed (${order.orderNumber}) - INR ${Number(order.grandTotal).toFixed(2)} Paid`,
+    subject: isCodPending
+      ? `Partbook Order Confirmed (${order.orderNumber}) - INR ${Number(order.grandTotal).toFixed(2)} Cash on Delivery`
+      : `Partbook Order Confirmed (${order.orderNumber}) - INR ${Number(order.grandTotal).toFixed(2)} Paid`,
     html,
     attachments: pdfBuffer
       ? [
-          {
-            filename: `${order.orderNumber}-Order-Report.pdf`,
-            content: pdfBuffer,
-            contentType: 'application/pdf',
-            contentDisposition: 'attachment'
-          }
-        ]
+        {
+          filename: `${order.orderNumber}-Order-Report.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf',
+          contentDisposition: 'attachment'
+        }
+      ]
       : []
   });
 }
@@ -396,12 +680,12 @@ export async function sendOrderCompletedEmail({ userEmail, order, items, pdfBuff
     html,
     attachments: pdfBuffer
       ? [
-          {
-            filename: `${order.invoiceNumber}-Tax-Invoice.pdf`,
-            content: pdfBuffer,
-            contentType: 'application/pdf'
-          }
-        ]
+        {
+          filename: `${order.invoiceNumber}-Tax-Invoice.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf'
+        }
+      ]
       : []
   });
 }
@@ -412,17 +696,18 @@ export async function sendRequestedPartAvailableEmail({ userEmail, partRequest, 
     : env.cors.userFrontendUrl;
 
   const html = wrapMonochromeTemplate({
-    title: `Requested Part Now Available — ${partRequest.partName}`,
+    title: `Requested Part Now Available — ${escapeHtml(partRequest.partName)}`,
     subtitle: 'CUSTOM PART SOURCING UPDATE',
     bodyHtml: `
-      <p>Hello <strong>${partRequest.userName}</strong>,</p>
-      <p>Good news! The automobile part you requested (<strong>${partRequest.requestNumber}</strong>) has been sourced and listed on Partbook.</p>
+      <p>Hello <strong>${escapeHtml(partRequest.userName)}</strong>,</p>
+      <p>Good news! The automobile part you requested (<strong>${escapeHtml(partRequest.requestNumber)}</strong>) has been sourced and listed on Partbook.</p>
       <table>
         <tbody>
-          <tr><th>Requested Part</th><td>${partRequest.partName}</td></tr>
-          <tr><th>Vehicle</th><td>${partRequest.vehicleMake} ${partRequest.vehicleModel} (${partRequest.vehicleYear})</td></tr>
-          ${product ? `<tr><th>Catalog Listing</th><td>${product.name} (SKU: ${product.sku}) — INR ${Number(product.price).toFixed(2)}</td></tr>` : ''}
-          ${partRequest.adminNotes ? `<tr><th>Admin Note</th><td>${partRequest.adminNotes}</td></tr>` : ''}
+          <tr><th>Requested Part</th><td>${escapeHtml(partRequest.partName)}</td></tr>
+          <tr><th>Vehicle</th><td>${escapeHtml(partRequest.vehicleMake)} ${escapeHtml(partRequest.vehicleModel)} (${escapeHtml(partRequest.vehicleYear)})</td></tr>
+          ${partRequest.chassisNumber ? `<tr><th>Chassis Number</th><td>${escapeHtml(partRequest.chassisNumber)}</td></tr>` : ''}
+          ${product ? `<tr><th>Catalog Listing</th><td>${escapeHtml(product.name)} (Part No: ${escapeHtml(product.partNumber || product.oemNumber || product.sku)}) — INR ${Number(product.price).toFixed(2)}</td></tr>` : ''}
+          ${partRequest.adminNotes ? `<tr><th>Admin Note</th><td>${escapeHtml(partRequest.adminNotes)}</td></tr>` : ''}
         </tbody>
       </table>`,
     ctaLabel: 'View & Order Part',
@@ -444,15 +729,17 @@ export async function sendAdminNewOrderEmail({
   remainingStockBySku
 }) {
   const stockRows = items
-    .map(
-      (item) => `
+    .map((item) => {
+      const meta = parseMetadataSnapshot(item.metadataSnapshot);
+      const partNo = item.partNumber || meta.partNumber || item.oemNumber || item.sku || 'N/A';
+      return `
       <tr>
-        <td>${item.partName} (${item.sku})</td>
-        <td>${item.quantity}</td>
+        <td>${escapeHtml(item.partName)} (${escapeHtml(partNo)})</td>
+        <td>${Number(item.quantity || 0)}</td>
         <td>INR ${Number(item.lineTotal).toFixed(2)}</td>
         <td><strong>${remainingStockBySku[item.sku] ?? 'N/A'}</strong></td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join('');
 
   const html = wrapMonochromeTemplate({
@@ -470,7 +757,7 @@ export async function sendAdminNewOrderEmail({
       </table>
       <table>
         <thead>
-          <tr><th>Part (SKU)</th><th>Ordered Qty</th><th>Line Total</th><th>Remaining Stock</th></tr>
+          <tr><th>Part (Part No)</th><th>Ordered Qty</th><th>Line Total</th><th>Remaining Stock</th></tr>
         </thead>
         <tbody>${stockRows}</tbody>
       </table>`,
@@ -487,20 +774,20 @@ export async function sendAdminNewOrderEmail({
 
 export async function sendAdminPartRequestEmail({ partRequest }) {
   const html = wrapMonochromeTemplate({
-    title: `Unavailable Part Request — ${partRequest.partName}`,
+    title: `Unavailable Part Request — ${escapeHtml(partRequest.partName)}`,
     subtitle: 'ADMIN CUSTOM PART REQUEST ALERT',
     bodyHtml: `
       <p>A customer requested a part not currently listed on Partbook.</p>
       <table>
         <tbody>
-          <tr><th>Request #</th><td>${partRequest.requestNumber}</td></tr>
-          <tr><th>Customer</th><td>${partRequest.userName} (${partRequest.userEmail})</td></tr>
-          <tr><th>Part Name</th><td><strong>${partRequest.partName}</strong></td></tr>
-          <tr><th>Vehicle</th><td>${partRequest.vehicleMake} ${partRequest.vehicleModel} (${partRequest.vehicleYear})</td></tr>
-          <tr><th>OEM Number</th><td>${partRequest.oemNumber || 'Not provided'}</td></tr>
-          <tr><th>Required Qty</th><td>${partRequest.requiredQuantity}</td></tr>
-          <tr><th>Description</th><td>${partRequest.description}</td></tr>
-          ${partRequest.referenceImage?.url ? `<tr><th>Reference Photo</th><td><a href="${partRequest.referenceImage.url}">${partRequest.referenceImage.url}</a></td></tr>` : ''}
+          <tr><th>Request #</th><td>${escapeHtml(partRequest.requestNumber)}</td></tr>
+          <tr><th>Customer</th><td>${escapeHtml(partRequest.userName)} (${escapeHtml(partRequest.userEmail)})</td></tr>
+          <tr><th>Part Name</th><td><strong>${escapeHtml(partRequest.partName)}</strong></td></tr>
+          <tr><th>Vehicle</th><td>${escapeHtml(partRequest.vehicleMake)} ${escapeHtml(partRequest.vehicleModel)} (${escapeHtml(partRequest.vehicleYear)})</td></tr>
+          <tr><th>Chassis Number</th><td>${escapeHtml(partRequest.chassisNumber || 'Not provided')}</td></tr>
+          <tr><th>Required Qty</th><td>${Number(partRequest.requiredQuantity || 0)}</td></tr>
+          <tr><th>Description</th><td>${escapeHtml(partRequest.description)}</td></tr>
+          ${partRequest.referenceImage?.url ? `<tr><th>Reference Photo</th><td><a href="${escapeHtml(partRequest.referenceImage.url)}">${escapeHtml(partRequest.referenceImage.url)}</a></td></tr>` : ''}
         </tbody>
       </table>`,
     ctaLabel: 'Review Request in Admin Panel',
@@ -521,8 +808,8 @@ export async function sendAdminLowStockEmail({ products }) {
     .map(
       (p) => `
       <tr>
-        <td>${p.name}</td>
-        <td>${p.sku}</td>
+        <td>${escapeHtml(p.name)}</td>
+        <td>${escapeHtml(p.partNumber || p.oemNumber || p.sku)}</td>
         <td><strong>${p.stock}</strong></td>
         <td>${p.lowStockThreshold || 5}</td>
       </tr>`
@@ -536,7 +823,7 @@ export async function sendAdminLowStockEmail({ products }) {
       <p>The following automobile parts dropped below their minimum stock threshold after recent order deductions:</p>
       <table>
         <thead>
-          <tr><th>Part Name</th><th>SKU</th><th>Remaining Stock</th><th>Threshold</th></tr>
+          <tr><th>Part Name</th><th>Part Number</th><th>Remaining Stock</th><th>Threshold</th></tr>
         </thead>
         <tbody>${rows}</tbody>
       </table>`,
@@ -607,6 +894,69 @@ export async function sendPasswordResetOtpEmail({ userEmail, userName, otp }) {
     to: userEmail,
     subject: `Partbook password reset code: ${otp}`,
     text: `Hi ${userName || 'Customer'},\n\nUse this 6-digit code to reset your Partbook password: ${otp}\n\nThis code expires in 5 minutes.\n\n— Partbook`,
+    html
+  });
+}
+
+export async function sendAdminReturnTicketEmail({ ticket, order, orderItem = null }) {
+  const proofLinks = Array.isArray(ticket.evidenceUrls) && ticket.evidenceUrls.length > 0
+    ? ticket.evidenceUrls
+      .map(
+        (url, idx) =>
+          `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">Proof Photo #${idx + 1}</a>`
+      )
+      .join(' | ')
+    : 'None';
+
+  const html = wrapMonochromeTemplate({
+    title: `Defect Return Request — ${escapeHtml(ticket.ticketNumber)}`,
+    subtitle: 'ADMIN RETURN / REPLACEMENT ALERT',
+    bodyHtml: `
+      <p>A customer reported a defective or incorrect part and uploaded proof photo(s).</p>
+      <table>
+        <tbody>
+          <tr><th>Ticket #</th><td>${escapeHtml(ticket.ticketNumber)}</td></tr>
+          <tr><th>Order #</th><td>${escapeHtml(order?.orderNumber || 'N/A')}</td></tr>
+          <tr><th>Customer</th><td>${escapeHtml(order?.customerNameSnapshot || 'Customer')} (${escapeHtml(order?.customerEmail || '')})</td></tr>
+          <tr><th>Affected Part</th><td>${escapeHtml(orderItem?.partName || 'Entire Order / Multiple Parts')}</td></tr>
+          <tr><th>Request Type</th><td><strong>${escapeHtml(String(ticket.type || 'replacement').toUpperCase())}</strong></td></tr>
+          <tr><th>Defect Reason</th><td>${escapeHtml(ticket.reason)}</td></tr>
+          <tr><th>Description</th><td>${escapeHtml(ticket.description)}</td></tr>
+          <tr><th>Proof Photos</th><td>${proofLinks}</td></tr>
+        </tbody>
+      </table>`,
+    ctaLabel: 'Review Return Ticket in Admin',
+    ctaUrl: `${env.cors.adminFrontendUrl}/returns`
+  });
+
+  return sendMail({
+    to: env.email.adminNotificationEmail,
+    subject: `[Partbook Admin] Defect ${String(ticket.type || 'return').toUpperCase()} Ticket ${ticket.ticketNumber} (${order?.orderNumber || ''})`,
+    html
+  });
+}
+
+export async function sendReturnTicketUpdateEmail({ userEmail, userName, ticket, order }) {
+  const html = wrapMonochromeTemplate({
+    title: `Return Request ${escapeHtml(ticket.status)} — ${escapeHtml(ticket.ticketNumber)}`,
+    subtitle: 'RETURN / REPLACEMENT UPDATE',
+    bodyHtml: `
+      <p>Hello <strong>${escapeHtml(userName || 'Customer')}</strong>,</p>
+      <p>Your ${escapeHtml(ticket.type)} request (<strong>${escapeHtml(ticket.ticketNumber)}</strong>) for order <strong>${escapeHtml(order?.orderNumber || '')}</strong> has been updated.</p>
+      <table>
+        <tbody>
+          <tr><th>Status</th><td><strong>${escapeHtml(ticket.status)}</strong></td></tr>
+          <tr><th>Reason</th><td>${escapeHtml(ticket.reason)}</td></tr>
+          ${ticket.adminNotes ? `<tr><th>Resolution Note</th><td>${escapeHtml(ticket.adminNotes)}</td></tr>` : ''}
+        </tbody>
+      </table>`,
+    ctaLabel: 'View Return Status',
+    ctaUrl: `${env.cors.userFrontendUrl}/dashboard`
+  });
+
+  return sendMail({
+    to: userEmail,
+    subject: `[Partbook] Return Ticket ${ticket.ticketNumber} — ${ticket.status}`,
     html
   });
 }

@@ -145,10 +145,10 @@ export default function ProductDetailPage() {
 
                 <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-[#525252]">
                   <span>
-                    SKU: <strong className="text-black font-mono">{product.sku}</strong>
-                  </span>
-                  <span>
-                    OEM Number: <strong className="text-black font-mono">{product.oemNumber}</strong>
+                    Part Number:{' '}
+                    <strong className="text-black font-mono">
+                      {product.partNumber || product.oemNumber || product.sku}
+                    </strong>
                   </span>
                   <span>
                     ID: <span className="font-mono">{product._id}</span>
@@ -246,8 +246,10 @@ export default function ProductDetailPage() {
                   <table className="w-full text-xs">
                     <tbody>
                       <tr className="border-b border-[#E5E5E5]">
-                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold w-36 sm:w-44 whitespace-nowrap">OEM Part Code</th>
-                        <td className="p-2.5 font-mono break-all sm:break-normal">{product.oemNumber}</td>
+                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold w-36 sm:w-44 whitespace-nowrap">Part Number</th>
+                        <td className="p-2.5 font-mono break-all sm:break-normal">
+                          {product.partNumber || product.oemNumber || product.sku}
+                        </td>
                       </tr>
                       <tr className="border-b border-[#E5E5E5]">
                         <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold whitespace-nowrap">GST Tax Rate</th>

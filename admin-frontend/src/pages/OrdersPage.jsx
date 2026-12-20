@@ -82,13 +82,24 @@ export default function OrdersPage() {
                   <p className="font-semibold">{ord.customerNameSnapshot}</p>
                   <p className="text-[#525252]">{ord.customerMobile}</p>
                 </td>
-                <td className="p-3">{ord.items?.length || 0} SKU(s)</td>
+                <td className="p-3">{ord.items?.length || 0} Part(s)</td>
                 <td className="p-3">
                   <span className="px-2 py-0.5 border border-black text-[10px] font-bold uppercase">
                     {ord.status}
                   </span>
                 </td>
-                <td className="p-3">{ord.paymentStatus}</td>
+                <td className="p-3">
+                  <p className="font-semibold">{ord.paymentStatus}</p>
+                  <p className="text-[10px] text-[#525252] mt-0.5">
+                    {ord.isCod ? (
+                      <span className="inline-block px-1.5 py-0.5 border border-black font-bold text-black uppercase">
+                        COD
+                      </span>
+                    ) : (
+                      ord.paymentMethodLabel || 'Online'
+                    )}
+                  </p>
+                </td>
                 <td className="p-3 text-right font-bold">&#8377;{Number(ord.grandTotal).toFixed(2)}</td>
                 <td className="p-3 text-right space-x-2">
                   <button

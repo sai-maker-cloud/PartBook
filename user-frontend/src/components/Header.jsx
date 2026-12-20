@@ -201,7 +201,7 @@ export default function Header({
             setInputVal(e.target.value);
             setShowSuggestions(true);
           }}
-          placeholder="Search Part, Brand, OEM #, SKU, or Car..."
+          placeholder="Search Part, Brand, Part Number, or Car..."
           aria-label="Search automobile parts"
           aria-expanded={dropdownVisible}
           className="w-full h-10 pl-3.5 pr-9 text-base sm:text-sm border border-[#E5E5E5] focus:border-black focus:outline-none bg-[#F8F9FA] focus:bg-white"
@@ -313,13 +313,11 @@ export default function Header({
                               <HighlightMatch text={item.name} query={trimmedInput} />
                             </p>
                             <p className="text-[11px] sm:text-xs text-[#525252] truncate">
-                              <HighlightMatch text={item.brand} query={trimmedInput} /> &bull; SKU:{' '}
-                              <HighlightMatch text={item.sku} query={trimmedInput} />
-                              <span className="hidden sm:inline">
-                                {' '}
-                                &bull; OEM:{' '}
-                                <HighlightMatch text={item.oemNumber} query={trimmedInput} />
-                              </span>
+                              <HighlightMatch text={item.brand} query={trimmedInput} /> &bull; Part No:{' '}
+                              <HighlightMatch
+                                text={item.partNumber || item.oemNumber || item.sku}
+                                query={trimmedInput}
+                              />
                             </p>
                           </div>
                         </div>

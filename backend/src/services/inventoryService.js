@@ -31,13 +31,15 @@ export async function deductOrderStock(orderItems, orderNumber) {
 
       if (!updated) {
         throw new InsufficientStockError(
-          `Insufficient stock for ${item.partName} (SKU: ${item.sku})`
+          `Insufficient stock for ${item.partName} (Part No: ${item.partNumber || item.oemNumber || item.sku})`
         );
       }
 
       const previousStock = updated.stock + item.quantity;
+      const partNumber = updated.partNumber || updated.oemNumber || updated.sku;
       deducted.push({
         productId: updated._id,
+        partNumber,
         sku: updated.sku,
         partName: updated.name,
         quantity: item.quantity,
@@ -57,6 +59,7 @@ export async function deductOrderStock(orderItems, orderNumber) {
     await StockHistory.insertMany(
       deducted.map((entry) => ({
         productId: entry.productId,
+        partNumber: entry.partNumber,
         sku: entry.sku,
         partName: entry.partName,
         changeType: 'order_deduction',
@@ -97,6 +100,7 @@ export async function rollbackOrderStock(orderItems, orderNumber, performedBy = 
       const previousStock = updated.stock - item.quantity;
       restored.push({
         productId: updated._id,
+        partNumber: updated.partNumber || updated.oemNumber || updated.sku,
         sku: updated.sku,
         partName: updated.name,
         changeType: 'cancellation_rollback',
@@ -140,6 +144,7 @@ export async function restockProduct({ productId, addQuantity, adminId, note = '
 
   await StockHistory.create({
     productId: updated._id,
+    partNumber: updated.partNumber || updated.oemNumber || updated.sku,
     sku: updated.sku,
     partName: updated.name,
     changeType: 'restock',

@@ -8,6 +8,6 @@ const router = Router();
 router.use(verifyUserToken);
 
 router.get('/', getMyReturnTickets);
-router.post('/', requireVerifiedUser, uploadImagesMiddleware.array('evidence', 4), createReturnTicket);
+router.post('/', requireVerifiedUser, uploadImagesMiddleware.array('evidence', 5), createReturnTicket);
 
 export default router;

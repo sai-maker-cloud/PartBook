@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  confirmCodOrder,
   handleRazorpayWebhook,
   handleStripeWebhook,
   initiateCheckout,
@@ -11,6 +12,7 @@ import { requireVerifiedUser, verifyUserToken } from '../middleware/authMiddlewa
 import { paymentRateLimiter } from '../middleware/rateLimitMiddleware.js';
 import { validateBody } from '../middleware/validateMiddleware.js';
 import {
+  confirmCodOrderSchema,
   initiatePaymentOrderSchema,
   verifyRazorpayPaymentSchema,
   verifySandboxPaymentSchema,
@@ -53,6 +55,15 @@ router.post(
   paymentRateLimiter,
   validateBody(verifySandboxPaymentSchema),
   verifySandboxPayment
+);
+
+router.post(
+  '/cod/confirm',
+  verifyUserToken,
+  requireVerifiedUser,
+  paymentRateLimiter,
+  validateBody(confirmCodOrderSchema),
+  confirmCodOrder
 );
 
 router.post('/webhook/razorpay', handleRazorpayWebhook);

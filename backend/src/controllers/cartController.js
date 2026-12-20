@@ -55,6 +55,7 @@ async function buildHydratedCart(userId) {
     return {
       cartItemId: Number(row.id),
       productId: String(product._id),
+      partNumber: product.partNumber || product.oemNumber || product.sku,
       sku: product.sku,
       partName: product.name,
       brand: product.brand,

@@ -1,12 +1,37 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Car, Download, Mail, Plus, RefreshCw, RotateCcw, Trash2, Upload, XCircle } from 'lucide-react';
+import { Camera, Car, Download, Mail, Plus, RefreshCw, RotateCcw, Trash2, Upload, X, XCircle } from 'lucide-react';
 import { apiRequest, downloadPdfReport } from '../api/client';
 import Header from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
 const TRACKING_STEPS = ['Pending', 'Confirmed', 'Packed', 'Shipped', 'Completed'];
+const RETURN_WINDOW_DAYS = 7;
+const DEFECT_REASONS = [
+  'Damaged / Broken on arrival',
+  'Manufacturing defect / not working',
+  'Wrong part delivered',
+  'Missing components',
+  'Other defect'
+];
+const ALLOWED_PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_PROOF_PHOTOS = 5;
+const MAX_PROOF_SIZE_BYTES = 5 * 1024 * 1024;
+
+function isOrderWithinReturnWindow(completedAt) {
+  if (!completedAt) return false;
+  const elapsedMs = Date.now() - new Date(completedAt).getTime();
+  return elapsedMs >= 0 && elapsedMs <= RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+}
+
+const INITIAL_RETURN_FORM = {
+  orderItemId: '',
+  type: 'replacement',
+  reason: DEFECT_REASONS[0],
+  customReason: '',
+  description: ''
+};
 
 export default function DashboardPage() {
   const navigate = useNavigate();
@@ -22,12 +47,11 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   const [returnTargetOrder, setReturnTargetOrder] = useState(null);
-  const [returnForm, setReturnForm] = useState({
-    type: 'replacement',
-    reason: 'Damaged part on arrival',
-    description: ''
-  });
+  const [returnForm, setReturnForm] = useState(INITIAL_RETURN_FORM);
   const [returnEvidenceFiles, setReturnEvidenceFiles] = useState([]);
+  const [returnPreviews, setReturnPreviews] = useState([]);
+  const [returnError, setReturnError] = useState('');
+  const [returnSubmitting, setReturnSubmitting] = useState(false);
 
   const [profileForm, setProfileForm] = useState({
     fullName: '',
@@ -80,36 +104,115 @@ export default function DashboardPage() {
     }
   }, [user, loadData]);
 
+  useEffect(() => {
+    const urls = returnEvidenceFiles.map((file) => ({
+      name: file.name,
+      url: URL.createObjectURL(file)
+    }));
+    setReturnPreviews(urls);
+    return () => {
+      urls.forEach((p) => URL.revokeObjectURL(p.url));
+    };
+  }, [returnEvidenceFiles]);
+
+  const closeReturnModal = () => {
+    setReturnTargetOrder(null);
+    setReturnForm(INITIAL_RETURN_FORM);
+    setReturnEvidenceFiles([]);
+    setReturnError('');
+    setReturnSubmitting(false);
+  };
+
+  const openReturnModal = (order) => {
+    setReturnTargetOrder(order);
+    setReturnForm(INITIAL_RETURN_FORM);
+    setReturnEvidenceFiles([]);
+    setReturnError('');
+  };
+
+  const appendEvidenceFiles = (fileList) => {
+    const raw = Array.from(fileList || []);
+    if (raw.length === 0) return;
+
+    const invalidType = raw.find((f) => !ALLOWED_PROOF_TYPES.includes(f.type));
+    if (invalidType) {
+      setReturnError('Only JPEG, PNG, or WEBP defect proof photos are accepted.');
+      return;
+    }
+    const oversized = raw.find((f) => f.size > MAX_PROOF_SIZE_BYTES);
+    if (oversized) {
+      setReturnError(`"${oversized.name}" exceeds the 5 MB photo size limit.`);
+      return;
+    }
+
+    setReturnError('');
+    setReturnEvidenceFiles((prev) => {
+      const combined = [...prev, ...raw];
+      if (combined.length > MAX_PROOF_PHOTOS) {
+        setReturnError(`Maximum ${MAX_PROOF_PHOTOS} defect proof photos allowed per ticket.`);
+      }
+      return combined.slice(0, MAX_PROOF_PHOTOS);
+    });
+  };
+
   const handleReturnSubmit = async (e) => {
     e.preventDefault();
+    setReturnError('');
+
+    const finalReason =
+      returnForm.reason === 'Other defect'
+        ? returnForm.customReason.trim()
+        : returnForm.reason.trim();
+
+    if (finalReason.length < 4) {
+      setReturnError('Please specify the defect reason (at least 4 characters).');
+      return;
+    }
+    if (returnForm.description.trim().length < 10) {
+      setReturnError('Please describe the defect in at least 10 characters.');
+      return;
+    }
+    if (returnEvidenceFiles.length === 0) {
+      setReturnError('Please upload or capture at least 1 clear defect proof photo.');
+      return;
+    }
+
+    setReturnSubmitting(true);
     setFeedback('');
     try {
       const fd = new FormData();
       fd.append('orderId', String(returnTargetOrder.id));
+      if (returnForm.orderItemId) {
+        fd.append('orderItemId', String(returnForm.orderItemId));
+      }
       fd.append('type', returnForm.type);
-      fd.append('reason', returnForm.reason);
-      fd.append('description', returnForm.description);
+      fd.append('reason', finalReason);
+      fd.append('description', returnForm.description.trim());
       for (const file of returnEvidenceFiles) {
         fd.append('evidence', file);
       }
 
-      await apiRequest('/returns', {
+      const res = await apiRequest('/returns', {
         method: 'POST',
         body: fd,
         isFormData: true
       });
-      setReturnTargetOrder(null);
-      setReturnForm({ type: 'replacement', reason: 'Damaged part on arrival', description: '' });
-      setReturnEvidenceFiles([]);
-      setFeedback('Return / replacement ticket submitted with evidence.');
+      closeReturnModal();
+      setTab('returns');
+      setFeedback(res.message || 'Return / replacement ticket submitted with defect proof photo(s).');
       await loadData();
     } catch (err) {
-      setFeedback(err.message);
+      setReturnError(err.message);
+    } finally {
+      setReturnSubmitting(false);
     }
   };
 
   const handleCancelOrder = async (order) => {
-    if (!window.confirm(`Cancel order ${order.orderNumber} and restore stock/refund?`)) return;
+    const promptText = order.isCod
+      ? `Cancel COD order ${order.orderNumber} and restore stock?`
+      : `Cancel order ${order.orderNumber} and restore stock/refund?`;
+    if (!window.confirm(promptText)) return;
     setFeedback('');
     try {
       const res = await apiRequest(`/orders/${order.id}/cancel`, { method: 'POST' });
@@ -273,8 +376,17 @@ export default function DashboardPage() {
                           ({order.invoiceNumber})
                         </span>
                       </p>
-                      <p className="text-[11px] text-[#525252]">
-                        Placed: {new Date(order.createdAt).toLocaleString()} &bull; Payment: {order.paymentStatus}
+                      <p className="text-[11px] text-[#525252] flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span>Placed: {new Date(order.createdAt).toLocaleString()}</span>
+                        <span>&bull;</span>
+                        <span>Payment: {order.paymentStatus}</span>
+                        {order.isCod ? (
+                          <span className="px-1.5 py-0.5 border border-black bg-[#F8F9FA] text-black font-bold text-[10px] uppercase">
+                            {order.paymentMethodLabel || 'Cash on Delivery'}
+                          </span>
+                        ) : order.paymentMethodLabel ? (
+                          <span className="text-[#525252]">({order.paymentMethodLabel})</span>
+                        ) : null}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -288,7 +400,8 @@ export default function DashboardPage() {
                       >
                         <Download className="w-3.5 h-3.5" /> Order Report PDF
                       </button>
-                      {order.paymentStatus === 'Paid' && (
+                      {(order.paymentStatus === 'Paid' ||
+                        (order.isCod && !['Pending', 'Cancelled'].includes(order.status))) && (
                         <button
                           type="button"
                           onClick={() => handleResendOrderEmail(order.id)}
@@ -313,15 +426,20 @@ export default function DashboardPage() {
                           <XCircle className="w-3.5 h-3.5" /> Cancel
                         </button>
                       )}
-                      {order.status === 'Completed' && (
-                        <button
-                          type="button"
-                          onClick={() => setReturnTargetOrder(order)}
-                          className="pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" /> Return / Replace
-                        </button>
-                      )}
+                      {order.status === 'Completed' &&
+                        (isOrderWithinReturnWindow(order.completedAt) ? (
+                          <button
+                            type="button"
+                            onClick={() => openReturnModal(order)}
+                            className="pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Return / Report Defect
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-[#737373] px-2 py-1 border border-[#E5E5E5]">
+                            7-day return window closed
+                          </span>
+                        ))}
                     </div>
                   </div>
 
@@ -359,7 +477,8 @@ export default function DashboardPage() {
                         <div>
                           <p className="font-semibold">{item.partName}</p>
                           <p className="text-[#525252]">
-                            SKU: {item.sku} &bull; Qty: {item.quantity} &bull; GST: {item.taxRate}%
+                            Part No: {item.partNumber || item.oemNumber || item.sku} &bull; Qty:{' '}
+                            {item.quantity} &bull; GST: {item.taxRate}%
                           </p>
                         </div>
                         <span className="font-bold">&#8377;{Number(item.lineTotal).toFixed(2)}</span>
@@ -507,7 +626,14 @@ export default function DashboardPage() {
                   <p className="font-mono text-[#525252]">{req.requestNumber}</p>
                   <p className="text-sm font-bold mt-0.5">{req.partName}</p>
                   <p className="text-[#525252]">
-                    {req.vehicleMake} {req.vehicleModel} ({req.vehicleYear}) &bull; Qty: {req.requiredQuantity}
+                    {req.vehicleMake} {req.vehicleModel} ({req.vehicleYear})
+                    {req.chassisNumber ? (
+                      <>
+                        {' '}
+                        &bull; Chassis: <span className="font-mono">{req.chassisNumber}</span>
+                      </>
+                    ) : null}{' '}
+                    &bull; Qty: {req.requiredQuantity}
                   </p>
                 </div>
                 <div className="text-right">
@@ -539,25 +665,52 @@ export default function DashboardPage() {
               </p>
             ) : (
               returns.map((t) => (
-                <div key={t.id} className="border border-[#E5E5E5] p-4 text-xs flex justify-between items-start">
-                  <div>
-                    <p className="font-mono font-semibold">{t.ticketNumber}</p>
-                    <p className="font-bold mt-1">
+                <div key={t.id} className="border border-[#E5E5E5] p-4 text-xs flex flex-wrap justify-between items-start gap-3">
+                  <div className="space-y-1.5 flex-1 min-w-[240px]">
+                    <p className="font-mono text-[#525252]">
+                      <strong className="text-black">{t.ticketNumber}</strong>
+                      {t.order?.orderNumber ? ` • Order ${t.order.orderNumber}` : ''}
+                    </p>
+                    <p className="font-bold">
                       {t.type.toUpperCase()} — {t.reason}
                     </p>
-                    <p className="text-[#525252] mt-1">{t.description}</p>
+                    <p className="text-[#525252]">
+                      Affected Part:{' '}
+                      <strong className="text-black">
+                        {t.orderItem?.partName || 'Entire Order / Multiple Parts'}
+                      </strong>
+                    </p>
+                    <p className="text-[#525252]">{t.description}</p>
                     {Array.isArray(t.evidenceUrls) && t.evidenceUrls.length > 0 && (
-                      <div className="flex gap-2 mt-2">
+                      <div className="flex flex-wrap gap-2 pt-1">
                         {t.evidenceUrls.map((url, idx) => (
-                          <a key={idx} href={url} target="_blank" rel="noreferrer" className="underline">
-                            Evidence #{idx + 1}
+                          <a
+                            key={idx}
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="group block text-center"
+                            title={`Open proof photo #${idx + 1}`}
+                          >
+                            <img
+                              src={url}
+                              alt={`Defect proof #${idx + 1}`}
+                              className="w-16 h-16 object-cover border border-[#E5E5E5] group-hover:border-black bg-[#F8F9FA]"
+                            />
+                            <span className="text-[10px] underline text-[#525252] group-hover:text-black">
+                              Photo #{idx + 1}
+                            </span>
                           </a>
                         ))}
                       </div>
                     )}
-                    {t.adminNotes && <p className="mt-2 p-2 bg-[#F8F9FA] border border-[#E5E5E5]">Admin: {t.adminNotes}</p>}
+                    {t.adminNotes && (
+                      <p className="mt-2 p-2 bg-[#F8F9FA] border border-[#E5E5E5]">
+                        <strong>Admin:</strong> {t.adminNotes}
+                      </p>
+                    )}
                   </div>
-                  <span className="px-2 py-0.5 border border-black font-semibold uppercase text-[10px]">
+                  <span className="px-2 py-0.5 border border-black font-semibold uppercase text-[10px] shrink-0">
                     {t.status}
                   </span>
                 </div>
@@ -705,14 +858,49 @@ export default function DashboardPage() {
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
             <form
               onSubmit={handleReturnSubmit}
-              className="w-full max-w-md bg-white border border-black p-6 space-y-4"
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-black p-6 space-y-4"
             >
-              <h2 className="text-sm font-bold uppercase">
-                Return / Replacement ({returnTargetOrder.orderNumber})
-              </h2>
-              <p className="text-xs text-[#525252]">
-                Eligible within 7 days of order completion for damaged or incorrect parts.
-              </p>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold uppercase">
+                    Return / Report Defect ({returnTargetOrder.orderNumber})
+                  </h2>
+                  <p className="text-xs text-[#525252] mt-0.5">
+                    Eligible within 7 days of delivery completion. At least 1 clear defect proof photo is required.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeReturnModal}
+                  aria-label="Close modal"
+                  className="p-1 hover:bg-[#F8F9FA]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {returnError && (
+                <div className="p-2.5 border border-black bg-[#F8F9FA] text-xs font-medium">
+                  {returnError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Affected Part</label>
+                <select
+                  value={returnForm.orderItemId}
+                  onChange={(e) => setReturnForm({ ...returnForm, orderItemId: e.target.value })}
+                  className="pb-input"
+                >
+                  <option value="">Entire Order / Multiple Parts</option>
+                  {(returnTargetOrder.items || []).map((item) => (
+                    <option key={item.id} value={String(item.id)}>
+                      {item.partName} (Qty: {item.quantity})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold mb-1">Request Type</label>
                 <select
@@ -724,60 +912,120 @@ export default function DashboardPage() {
                   <option value="return">Return &amp; Refund</option>
                 </select>
               </div>
+
               <div>
-                <label className="block text-xs font-semibold mb-1">Reason</label>
-                <input
-                  type="text"
-                  required
+                <label className="block text-xs font-semibold mb-1">Defect Reason *</label>
+                <select
                   value={returnForm.reason}
                   onChange={(e) => setReturnForm({ ...returnForm, reason: e.target.value })}
                   className="pb-input"
-                />
+                >
+                  {DEFECT_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                {returnForm.reason === 'Other defect' && (
+                  <input
+                    type="text"
+                    required
+                    minLength={4}
+                    maxLength={200}
+                    value={returnForm.customReason}
+                    onChange={(e) => setReturnForm({ ...returnForm, customReason: e.target.value })}
+                    className="pb-input mt-2"
+                    placeholder="Specify the defect (min 4 characters)"
+                  />
+                )}
               </div>
+
               <div>
-                <label className="block text-xs font-semibold mb-1">Issue Description</label>
+                <label className="block text-xs font-semibold mb-1">Issue Description *</label>
                 <textarea
                   rows={3}
                   required
                   minLength={10}
+                  maxLength={2000}
                   value={returnForm.description}
                   onChange={(e) => setReturnForm({ ...returnForm, description: e.target.value })}
                   className="pb-input"
+                  placeholder="Describe the crack, leak, defect, or mismatch clearly (min 10 characters)"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">
-                  Damage / Wrong-Part Photos (Up to 4)
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold">
+                  Defect Proof Photo(s) * <span className="font-normal text-[#525252]">(Required, 1–5 photos, max 5 MB each)</span>
                 </label>
-                <label className="flex items-center justify-center gap-2 border border-dashed border-[#A3A3A3] p-3 bg-[#F8F9FA] cursor-pointer hover:border-black text-xs">
-                  <Upload className="w-4 h-4" />
-                  <span>
-                    {returnEvidenceFiles.length > 0
-                      ? `${returnEvidenceFiles.length} file(s) selected`
-                      : 'Attach evidence photos (JPEG/PNG/WEBP)'}
-                  </span>
-                  <input
-                    type="file"
-                    multiple
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => setReturnEvidenceFiles(Array.from(e.target.files || []).slice(0, 4))}
-                    className="hidden"
-                  />
-                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label className="flex items-center justify-center gap-2 border border-dashed border-[#A3A3A3] p-3 bg-[#F8F9FA] cursor-pointer hover:border-black text-xs">
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>Upload Photos</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        appendEvidenceFiles(e.target.files);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  <label className="flex items-center justify-center gap-2 border border-dashed border-[#A3A3A3] p-3 bg-[#F8F9FA] cursor-pointer hover:border-black text-xs">
+                    <Camera className="w-4 h-4 shrink-0" />
+                    <span>Take Live Photo</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="environment"
+                      onChange={(e) => {
+                        appendEvidenceFiles(e.target.files);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {returnPreviews.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {returnPreviews.map((p, idx) => (
+                      <div key={p.url} className="relative w-16 h-16 border border-black bg-[#F8F9FA]">
+                        <img
+                          src={p.url}
+                          alt={p.name}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReturnEvidenceFiles((prev) => prev.filter((_, i) => i !== idx));
+                            setReturnError('');
+                          }}
+                          aria-label={`Remove photo ${idx + 1}`}
+                          className="absolute -top-2 -right-2 w-5 h-5 bg-black text-white flex items-center justify-center border border-white"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="flex justify-end gap-2">
+
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setReturnTargetOrder(null);
-                    setReturnEvidenceFiles([]);
-                  }}
+                  disabled={returnSubmitting}
+                  onClick={closeReturnModal}
                   className="pb-btn-secondary text-xs"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="pb-btn-primary text-xs">
-                  Submit Ticket
+                <button type="submit" disabled={returnSubmitting} className="pb-btn-primary text-xs">
+                  {returnSubmitting ? 'Uploading Proof & Submitting...' : 'Submit Ticket'}
                 </button>
               </div>
             </form>

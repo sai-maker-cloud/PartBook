@@ -46,7 +46,7 @@ export default function InventoryPage() {
         <table className="w-full text-xs">
           <thead>
             <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
-              <th className="p-3">SKU</th>
+              <th className="p-3">Part Number</th>
               <th className="p-3">Part Name</th>
               <th className="p-3 text-right">Threshold</th>
               <th className="p-3 text-right">Remaining Stock</th>
@@ -63,7 +63,9 @@ export default function InventoryPage() {
                   key={p._id}
                   className={`border-b border-[#E5E5E5] last:border-b-0 ${isLow ? 'bg-[#F8F9FA]' : ''}`}
                 >
-                  <td className="p-3 font-mono font-semibold">{p.sku}</td>
+                  <td className="p-3 font-mono font-semibold">
+                    {p.partNumber || p.oemNumber || p.sku}
+                  </td>
                   <td className="p-3 font-medium">{p.name}</td>
                   <td className="p-3 text-right">{threshold}</td>
                   <td className="p-3 text-right font-bold text-sm">{p.stock}</td>
@@ -106,7 +108,7 @@ export default function InventoryPage() {
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
                 <th className="p-2.5">Timestamp</th>
-                <th className="p-2.5">SKU</th>
+                <th className="p-2.5">Part Number</th>
                 <th className="p-2.5">Event</th>
                 <th className="p-2.5 text-right">Delta</th>
                 <th className="p-2.5 text-right">Before &rarr; After</th>
@@ -117,7 +119,7 @@ export default function InventoryPage() {
               {history.map((h) => (
                 <tr key={h._id} className="border-b border-[#E5E5E5] last:border-b-0">
                   <td className="p-2.5 text-[#525252]">{new Date(h.createdAt).toLocaleString()}</td>
-                  <td className="p-2.5 font-mono">{h.sku}</td>
+                  <td className="p-2.5 font-mono">{h.partNumber || h.sku}</td>
                   <td className="p-2.5 uppercase font-semibold text-[10px]">{h.changeType}</td>
                   <td className="p-2.5 text-right font-bold">
                     {h.quantityDelta > 0 ? `+${h.quantityDelta}` : h.quantityDelta}

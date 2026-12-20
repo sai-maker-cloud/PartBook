@@ -12,7 +12,7 @@ export default function RequestPartPage() {
     vehicleMake: '',
     vehicleModel: '',
     vehicleYear: '',
-    oemNumber: '',
+    chassisNumber: '',
     requiredQuantity: 1,
     description: ''
   });
@@ -62,7 +62,7 @@ export default function RequestPartPage() {
         vehicleMake: '',
         vehicleModel: '',
         vehicleYear: '',
-        oemNumber: '',
+        chassisNumber: '',
         requiredQuantity: 1,
         description: ''
       });
@@ -145,13 +145,14 @@ export default function RequestPartPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold mb-1">OEM Number (Optional)</label>
+                <label className="block text-xs font-semibold mb-1">Chassis Number (Optional)</label>
                 <input
                   type="text"
-                  value={form.oemNumber}
-                  onChange={(e) => setForm({ ...form, oemNumber: e.target.value })}
-                  className="pb-input"
-                  placeholder="89542-06081"
+                  maxLength={60}
+                  value={form.chassisNumber}
+                  onChange={(e) => setForm({ ...form, chassisNumber: e.target.value.toUpperCase() })}
+                  className="pb-input font-mono"
+                  placeholder="e.g. MA3FJEB1S00123456"
                 />
               </div>
               <div>
@@ -175,7 +176,7 @@ export default function RequestPartPage() {
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 className="pb-input"
-                placeholder="Include chassis/VIN hints, connector pins, engine variant, or urgency..."
+                placeholder="Include part markings, OEM code if known, connector pins, engine variant, or urgency..."
               />
             </div>
 
@@ -224,7 +225,14 @@ export default function RequestPartPage() {
                   </div>
                   <p className="text-sm font-bold">{req.partName}</p>
                   <p className="text-[#525252]">
-                    {req.vehicleMake} {req.vehicleModel} ({req.vehicleYear}) &bull; Qty: {req.requiredQuantity}
+                    {req.vehicleMake} {req.vehicleModel} ({req.vehicleYear})
+                    {req.chassisNumber ? (
+                      <>
+                        {' '}
+                        &bull; Chassis: <span className="font-mono">{req.chassisNumber}</span>
+                      </>
+                    ) : null}{' '}
+                    &bull; Qty: {req.requiredQuantity}
                   </p>
                   {req.adminNotes && (
                     <p className="p-2 bg-[#F8F9FA] border border-[#E5E5E5] text-[#1A1A1A]">

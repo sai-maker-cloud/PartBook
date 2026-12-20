@@ -19,6 +19,7 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'Brembo Prime Ceramic Front Brake Pad Set',
     slug: 'brembo-prime-ceramic-front-brake-pad-set',
+    partNumber: '04465-0K240',
     sku: 'PB-BRK-001',
     oemNumber: '04465-0K240',
     brand: 'Brembo',
@@ -49,6 +50,7 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'Bosch High-Efficiency Spin-On Oil Filter',
     slug: 'bosch-high-efficiency-spin-on-oil-filter',
+    partNumber: '16510-M79F00',
     sku: 'PB-FLT-002',
     oemNumber: '16510-M79F00',
     brand: 'Bosch',
@@ -79,6 +81,7 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'LuK RepSet Pro Complete Clutch Kit with Concentric Slave',
     slug: 'luk-repset-pro-complete-clutch-kit',
+    partNumber: '623-3554-33',
     sku: 'PB-CLT-003',
     oemNumber: '623-3554-33',
     brand: 'LuK',
@@ -109,6 +112,7 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'Monroe OESpectrum Rear Gas Shock Absorber',
     slug: 'monroe-oespectrum-rear-gas-shock-absorber',
+    partNumber: '37312-M68P00',
     sku: 'PB-SUS-004',
     oemNumber: '37312-M68P00',
     brand: 'Monroe',
@@ -139,6 +143,7 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'Hella Rallye LED Headlight Bulb Conversion Pair H4 6000K',
     slug: 'hella-rallye-led-headlight-bulb-h4',
+    partNumber: 'H4-9003-LED60K',
     sku: 'PB-ELC-005',
     oemNumber: 'H4-9003-LED60K',
     brand: 'Hella',
@@ -169,6 +174,7 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'Mahle Behr Aluminum Engine Radiator Assembly',
     slug: 'mahle-behr-aluminum-engine-radiator',
+    partNumber: '19010-5R0-003',
     sku: 'PB-CLG-006',
     oemNumber: '19010-5R0-003',
     brand: 'Mahle',
@@ -266,6 +272,7 @@ async function seed() {
       });
       await StockHistory.create({
         productId: created._id,
+        partNumber: created.partNumber || created.oemNumber || created.sku,
         sku: created.sku,
         partName: created.name,
         changeType: 'initial',

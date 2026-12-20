@@ -1,7 +1,12 @@
 import crypto from 'crypto';
+import { Op } from 'sequelize';
 import { env } from '../config/env.js';
 import { Order, OrderItem, ReturnTicket } from '../models/mysql/index.js';
 import { logAdminAudit } from '../services/auditService.js';
+import {
+  sendAdminReturnTicketEmail,
+  sendReturnTicketUpdateEmail
+} from '../services/emailService.js';
 import { uploadImageBuffer } from '../services/mediaService.js';
 import { createReturnTicketSchema } from '../validators/cartOrderValidators.js';
 
@@ -47,15 +52,39 @@ export async function createReturnTicket(req, res, next) {
       });
     }
 
+    let selectedOrderItem = null;
     if (orderItemId) {
-      const belongs = order.items.some((i) => Number(i.id) === Number(orderItemId));
-      if (!belongs) {
+      selectedOrderItem = order.items.find((i) => Number(i.id) === Number(orderItemId)) || null;
+      if (!selectedOrderItem) {
         return res.status(400).json({ success: false, message: 'Order item does not belong to this order' });
       }
     }
 
+    const files = Array.isArray(req.files) ? req.files : [];
+    if (files.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please upload at least one clear proof photo showing the defect, damage, or wrong part.'
+      });
+    }
+
+    const existingActive = await ReturnTicket.findOne({
+      where: {
+        orderId: order.id,
+        userId: req.user.id,
+        status: { [Op.in]: ['Requested', 'Approved'] },
+        ...(orderItemId ? { orderItemId } : { orderItemId: null })
+      }
+    });
+    if (existingActive) {
+      return res.status(409).json({
+        success: false,
+        message: `An active return/replacement ticket (${existingActive.ticketNumber}) already exists for this order selection.`
+      });
+    }
+
     const evidenceUrls = [];
-    for (const file of req.files || []) {
+    for (const file of files) {
       const uploaded = await uploadImageBuffer(file.buffer, file.mimetype, 'returns', 'upload');
       evidenceUrls.push(uploaded.url);
     }
@@ -74,9 +103,15 @@ export async function createReturnTicket(req, res, next) {
       status: 'Requested'
     });
 
+    sendAdminReturnTicketEmail({
+      ticket,
+      order,
+      orderItem: selectedOrderItem
+    }).catch((err) => console.error('Admin return alert email error:', err.message));
+
     return res.status(201).json({
       success: true,
-      message: 'Return/replacement ticket raised',
+      message: 'Return/replacement request submitted with defect proof photo(s). Our team will review it shortly.',
       ticket
     });
   } catch (err) {
@@ -88,7 +123,10 @@ export async function getMyReturnTickets(req, res, next) {
   try {
     const tickets = await ReturnTicket.findAll({
       where: { userId: req.user.id },
-      include: [{ model: Order, as: 'order', attributes: ['id', 'orderNumber', 'status'] }],
+      include: [
+        { model: Order, as: 'order', attributes: ['id', 'orderNumber', 'status'] },
+        { model: OrderItem, as: 'orderItem', attributes: ['id', 'partName', 'sku', 'oemNumber', 'quantity'] }
+      ],
       order: [['createdAt', 'DESC']]
     });
     return res.json({ success: true, tickets });
@@ -105,6 +143,11 @@ export async function adminListReturnTickets(req, res, next) {
           model: Order,
           as: 'order',
           attributes: ['id', 'orderNumber', 'customerNameSnapshot', 'customerEmail', 'grandTotal']
+        },
+        {
+          model: OrderItem,
+          as: 'orderItem',
+          attributes: ['id', 'partName', 'sku', 'oemNumber', 'quantity']
         }
       ],
       order: [['createdAt', 'DESC']]
@@ -118,7 +161,20 @@ export async function adminListReturnTickets(req, res, next) {
 export async function adminUpdateReturnStatus(req, res, next) {
   try {
     const { status, adminNotes } = req.body;
-    const ticket = await ReturnTicket.findByPk(req.params.id);
+    const ticket = await ReturnTicket.findByPk(req.params.id, {
+      include: [
+        {
+          model: Order,
+          as: 'order',
+          attributes: ['id', 'orderNumber', 'customerNameSnapshot', 'customerEmail']
+        },
+        {
+          model: OrderItem,
+          as: 'orderItem',
+          attributes: ['id', 'partName', 'sku', 'oemNumber', 'quantity']
+        }
+      ]
+    });
     if (!ticket) {
       return res.status(404).json({ success: false, message: 'Return ticket not found' });
     }
@@ -138,6 +194,15 @@ export async function adminUpdateReturnStatus(req, res, next) {
       afterState: { status: ticket.status, adminNotes: ticket.adminNotes },
       req
     });
+
+    if (ticket.order?.customerEmail && status !== beforeState.status) {
+      sendReturnTicketUpdateEmail({
+        userEmail: ticket.order.customerEmail,
+        userName: ticket.order.customerNameSnapshot,
+        ticket,
+        order: ticket.order
+      }).catch((err) => console.error('Return update user email error:', err.message));
+    }
 
     return res.json({ success: true, ticket });
   } catch (err) {

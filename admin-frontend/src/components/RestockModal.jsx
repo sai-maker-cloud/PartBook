@@ -41,7 +41,7 @@ export default function RestockModal({ product, onClose, onRestocked }) {
         <div className="text-xs bg-[#F8F9FA] border border-[#E5E5E5] p-3">
           <p className="font-bold">{product.name}</p>
           <p className="text-[#525252] mt-0.5">
-            SKU: {product.sku} &bull; Current Stock: <strong className="text-black">{product.stock}</strong>
+            Part No: <span className="font-mono">{product.partNumber || product.oemNumber || product.sku}</span> &bull; Current Stock: <strong className="text-black">{product.stock}</strong>
           </p>
         </div>
 

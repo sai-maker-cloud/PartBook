@@ -91,7 +91,6 @@ export default function ProductCard({ product }) {
         <div>
           <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] uppercase tracking-wider text-[#525252] mb-1">
             <span className="font-semibold text-black truncate">{product.brand}</span>
-            <span className="truncate hidden sm:inline">SKU: {product.sku}</span>
           </div>
 
           <Link
@@ -102,7 +101,7 @@ export default function ProductCard({ product }) {
           </Link>
 
           <p className="text-[10px] sm:text-[11px] text-[#525252] mt-1 truncate">
-            OEM: <span className="font-mono">{product.oemNumber}</span>
+            Part No: <span className="font-mono">{product.partNumber || product.oemNumber || product.sku}</span>
           </p>
 
           {product.compatibleVehicles?.length > 0 && (

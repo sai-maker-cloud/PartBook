@@ -10,7 +10,8 @@ import {
 import { Product } from '../models/mongo/Product.js';
 import { decryptPII, encryptPII } from '../services/cryptoService.js';
 import {
-  isGmailSmtpConfigured
+  getActiveEmailMode,
+  isLiveDeliveryMode
 } from '../services/emailService.js';
 import { dispatchConfirmedOrderNotifications } from '../services/orderNotificationService.js';
 import { deductOrderStock, InsufficientStockError } from '../services/inventoryService.js';
@@ -175,13 +176,14 @@ export async function confirmPaidOrderAndDeductStock({
   }
 
   if (alreadyProcessed) {
-    const smtpActive = isGmailSmtpConfigured();
+    const mode = getActiveEmailMode();
+    const liveActive = isLiveDeliveryMode(mode);
     return {
       order: lockedOrder,
       alreadyProcessed: true,
       emailDelivery: {
-        sent: smtpActive,
-        mode: smtpActive ? 'smtp' : 'sandbox',
+        sent: liveActive,
+        mode,
         recipient: lockedOrder.customerEmail,
         alreadySent: true
       }
@@ -354,10 +356,10 @@ export async function verifyRazorpayPayment(req, res, next) {
     const valid = isSandboxOrder
       ? true
       : verifyRazorpayPaymentSignature({
-          razorpayOrderId,
-          razorpayPaymentId,
-          razorpaySignature
-        });
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature
+      });
 
     if (!valid) {
       await paymentRecord.update({ status: 'failed' });
@@ -497,10 +499,10 @@ export async function verifySandboxPayment(req, res, next) {
       paymentRecord.providerOrderId.startsWith('pi_sbx_') ||
       paymentRecord.providerOrderId.startsWith('sbx_ord_');
 
-    if (!isEligibleSandbox) {
+    if (!isEligibleSandbox || paymentRecord.provider === 'cod') {
       return res.status(403).json({
         success: false,
-        message: 'Live gateway orders cannot be confirmed via sandbox endpoint'
+        message: 'Live gateway or Cash on Delivery orders cannot be confirmed via sandbox endpoint'
       });
     }
 
@@ -524,6 +526,151 @@ export async function verifySandboxPayment(req, res, next) {
       invoiceNumber: result.order.invoiceNumber,
       orderId: Number(result.order.id),
       emailDelivery: result.emailDelivery
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function confirmCodOrder(req, res, next) {
+  try {
+    const { orderId, clearCart = true } = req.body;
+
+    const paymentRecord = await Payment.findOne({
+      where: {
+        orderId,
+        userId: req.user.id,
+        provider: 'cod'
+      }
+    });
+
+    if (!paymentRecord) {
+      return res.status(404).json({ success: false, message: 'Cash on Delivery session not found' });
+    }
+
+    let stockResult = null;
+    let alreadyProcessed = false;
+    let lockedOrder = null;
+
+    await sequelize.transaction(async (t) => {
+      const order = await Order.findByPk(orderId, {
+        include: [{ model: OrderItem, as: 'items' }],
+        transaction: t,
+        lock: t.LOCK.UPDATE
+      });
+
+      if (!order) {
+        const err = new Error('Order not found');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (order.status === 'Confirmed' && order.confirmedAt) {
+        alreadyProcessed = true;
+        lockedOrder = order;
+        return;
+      }
+
+      if (order.status !== 'Pending') {
+        const err = new Error(`Order cannot be confirmed in status: ${order.status}`);
+        err.statusCode = 409;
+        throw err;
+      }
+
+      // Enforce Admin-only price immutability against live MongoDB catalog prices
+      const liveProducts = await Product.find({
+        _id: { $in: order.items.map((i) => i.productMongoId) }
+      });
+      const liveMap = new Map(liveProducts.map((p) => [String(p._id), p]));
+      for (const item of order.items) {
+        const liveProduct = liveMap.get(item.productMongoId);
+        if (!liveProduct || !liveProduct.isActive) {
+          const err = new Error(`Part ${item.partName} is no longer active in catalog`);
+          err.statusCode = 409;
+          throw err;
+        }
+        if (round2(liveProduct.price) !== round2(item.unitPrice)) {
+          const err = new Error(
+            `Price for ${item.partName} was updated by Admin. Please start a fresh checkout at current pricing.`
+          );
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      // Atomic MongoDB stock deduction (handles concurrent orders safely)
+      stockResult = await deductOrderStock(order.items, order.orderNumber);
+
+      await order.update(
+        {
+          status: 'Confirmed',
+          paymentStatus: 'Pending',
+          confirmedAt: new Date()
+        },
+        { transaction: t }
+      );
+
+      await paymentRecord.update(
+        {
+          providerPaymentId: `COD-${order.orderNumber}`,
+          paymentMethod: 'cod',
+          status: 'created',
+          verifiedVia: 'cod',
+          rawPayload: {
+            mode: 'cod',
+            amountDueInr: Number(order.grandTotal),
+            confirmedAt: new Date().toISOString()
+          }
+        },
+        { transaction: t }
+      );
+
+      if (clearCart) {
+        await CartItem.destroy({
+          where: { userId: order.userId },
+          transaction: t
+        });
+      }
+
+      lockedOrder = order;
+    });
+
+    if (alreadyProcessed) {
+      const mode = getActiveEmailMode();
+      return res.json({
+        success: true,
+        message: 'Cash on Delivery order already confirmed',
+        orderNumber: lockedOrder.orderNumber,
+        invoiceNumber: lockedOrder.invoiceNumber,
+        orderId: Number(lockedOrder.id),
+        paymentMethod: 'cod',
+        emailDelivery: {
+          sent: isLiveDeliveryMode(mode),
+          mode,
+          recipient: lockedOrder.customerEmail,
+          alreadySent: true
+        }
+      });
+    }
+
+    await lockedOrder.reload({ include: [{ model: OrderItem, as: 'items' }] });
+    const freshPayment = await paymentRecord.reload();
+
+    const emailDelivery = await dispatchConfirmedOrderNotifications({
+      order: lockedOrder,
+      payment: freshPayment,
+      stockResult,
+      includeAdminAlerts: true
+    });
+
+    return res.json({
+      success: true,
+      message: 'Cash on Delivery order confirmed! Pay when delivered.',
+      orderNumber: lockedOrder.orderNumber,
+      invoiceNumber: lockedOrder.invoiceNumber,
+      orderId: Number(lockedOrder.id),
+      paymentMethod: 'cod',
+      emailDelivery
     });
   } catch (err) {
     next(err);

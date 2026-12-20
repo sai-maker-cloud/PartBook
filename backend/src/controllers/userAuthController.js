@@ -18,6 +18,7 @@ import {
 } from '../services/otpService.js';
 import {
   USER_REFRESH_COOKIE,
+  getClearCookieOptions,
   getRefreshCookieOptions,
   signUserAccessToken,
   signUserRefreshToken,
@@ -332,7 +333,7 @@ export async function logoutUser(req, res, next) {
         // Ignore expired cookie on logout
       }
     }
-    res.clearCookie(USER_REFRESH_COOKIE, { path: '/api/auth' });
+    res.clearCookie(USER_REFRESH_COOKIE, getClearCookieOptions('/api/auth'));
     return res.json({ success: true, message: 'Logged out successfully' });
   } catch (err) {
     next(err);

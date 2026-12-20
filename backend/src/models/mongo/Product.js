@@ -33,8 +33,9 @@ const productSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, index: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    partNumber: { type: String, uppercase: true, trim: true, index: true },
     sku: { type: String, required: true, unique: true, uppercase: true, trim: true },
-    oemNumber: { type: String, required: true, uppercase: true, trim: true, index: true },
+    oemNumber: { type: String, uppercase: true, trim: true, default: '', index: true },
     brand: { type: String, required: true, trim: true, index: true },
     category: { type: String, required: true, trim: true, index: true },
     description: { type: String, required: true, trim: true },
@@ -51,10 +52,35 @@ const productSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-    toJSON: { virtuals: true },
-    toObject: { virtuals: true }
+    toJSON: {
+      virtuals: true,
+      transform: (_doc, ret) => {
+        ret.partNumber = ret.partNumber || ret.oemNumber || ret.sku || '';
+        return ret;
+      }
+    },
+    toObject: {
+      virtuals: true,
+      transform: (_doc, ret) => {
+        ret.partNumber = ret.partNumber || ret.oemNumber || ret.sku || '';
+        return ret;
+      }
+    }
   }
 );
+
+productSchema.pre('validate', function (next) {
+  if (!this.partNumber) {
+    this.partNumber = (this.oemNumber || this.sku || '').trim().toUpperCase();
+  }
+  if (!this.sku && this.partNumber) {
+    this.sku = this.partNumber;
+  }
+  if (!this.oemNumber && this.partNumber) {
+    this.oemNumber = this.partNumber;
+  }
+  next();
+});
 
 productSchema.virtual('stockStatus').get(function () {
   if (this.stock <= 0) return 'Out of Stock';
@@ -64,6 +90,7 @@ productSchema.virtual('stockStatus').get(function () {
 
 productSchema.index({
   name: 'text',
+  partNumber: 'text',
   sku: 'text',
   oemNumber: 'text',
   brand: 'text',

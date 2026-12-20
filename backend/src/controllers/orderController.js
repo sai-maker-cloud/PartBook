@@ -3,16 +3,56 @@ import { CartItem, Order, OrderItem, Payment, ReturnTicket } from '../models/mys
 import { Product } from '../models/mongo/Product.js';
 import { logAdminAudit } from '../services/auditService.js';
 import { decryptPII } from '../services/cryptoService.js';
-import { sendOrderCompletedEmail, sendOrderShippedEmail } from '../services/emailService.js';
+import { isLiveDeliveryMode, sendOrderCompletedEmail, sendOrderShippedEmail } from '../services/emailService.js';
 import { rollbackOrderStock } from '../services/inventoryService.js';
 import { issueGatewayRefund } from '../services/paymentService.js';
 import { dispatchConfirmedOrderNotifications } from '../services/orderNotificationService.js';
 import { generateOrderReportPdf } from '../services/pdfService.js';
 
+function parseMetaSnapshot(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  return raw;
+}
+
+function isCodOrder(order) {
+  const payments = Array.isArray(order?.payments) ? order.payments : [];
+  return payments.some((p) => p.provider === 'cod' || p.paymentMethod === 'cod');
+}
+
 function formatOrderForClient(order) {
   const json = order.toJSON();
+  const formattedItems = Array.isArray(json.items)
+    ? json.items.map((item) => {
+      const meta = parseMetaSnapshot(item.metadataSnapshot);
+      return {
+        ...item,
+        partNumber: item.partNumber || meta.partNumber || item.oemNumber || item.sku || ''
+      };
+    })
+    : json.items;
+  const primaryPayment =
+    Array.isArray(json.payments) && json.payments.length > 0 ? json.payments[0] : null;
+  const codFlag = isCodOrder(json);
+  const paymentMethodLabel = codFlag
+    ? order.paymentStatus === 'Paid'
+      ? 'COD (Collected)'
+      : 'Cash on Delivery'
+    : primaryPayment?.paymentMethod
+      ? `${String(primaryPayment.provider || '').toUpperCase()} (${primaryPayment.paymentMethod})`
+      : String(primaryPayment?.provider || 'Online').toUpperCase();
+
   return {
     ...json,
+    isCod: codFlag,
+    paymentMethodLabel,
+    items: formattedItems,
     id: Number(order.id),
     userId: Number(order.userId),
     subtotal: Number(order.subtotal),
@@ -115,10 +155,11 @@ export async function resendMyOrderConfirmationEmail(req, res, next) {
     if (!order) {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
-    if (order.paymentStatus !== 'Paid') {
+    const codOrder = isCodOrder(order);
+    if (order.paymentStatus !== 'Paid' && !(codOrder && !['Pending', 'Cancelled'].includes(order.status))) {
       return res.status(400).json({
         success: false,
-        message: 'Confirmation email with PDF is only available after payment is confirmed.'
+        message: 'Confirmation email with PDF is only available for confirmed or paid orders.'
       });
     }
 
@@ -132,10 +173,10 @@ export async function resendMyOrderConfirmationEmail(req, res, next) {
     return res.json({
       success: emailDelivery.mode !== 'failed',
       message:
-        emailDelivery.mode === 'smtp'
+        isLiveDeliveryMode(emailDelivery.mode)
           ? `Confirmation email with Order Report PDF sent to ${emailDelivery.recipient}. Check your Primary inbox or Spam/Junk folder.`
           : emailDelivery.mode === 'sandbox'
-            ? 'Email processed in sandbox mode (configure GMAIL_USER and GMAIL_APP_PASSWORD in backend/.env for real Gmail delivery).'
+            ? 'Email processed in sandbox mode (configure BREVO_API_KEY, Gmail REST API, or Gmail SMTP in backend/.env for real delivery).'
             : emailDelivery.error || 'Failed to send confirmation email.',
       emailDelivery
     });
@@ -164,6 +205,7 @@ export async function cancelMyOrder(req, res, next) {
     }
 
     const updates = { status: 'Cancelled', cancelledAt: new Date() };
+    const codOrder = isCodOrder(order);
     if (order.paymentStatus === 'Paid') {
       await rollbackOrderStock(order.items, order.orderNumber, `user:${req.user.id}`);
       const capturedPayment = order.payments?.find((p) => p.status === 'captured');
@@ -171,6 +213,12 @@ export async function cancelMyOrder(req, res, next) {
         await issueGatewayRefund({ payment: capturedPayment, reason: 'customer_self_cancel' });
       }
       updates.paymentStatus = 'Refunded';
+    } else if (codOrder && order.status !== 'Pending') {
+      await rollbackOrderStock(order.items, order.orderNumber, `user:${req.user.id}`);
+      const codPayment = order.payments?.find((p) => p.provider === 'cod');
+      if (codPayment) {
+        await codPayment.update({ status: 'failed' });
+      }
     }
 
     await order.update(updates);
@@ -337,7 +385,27 @@ export async function adminUpdateOrderStatus(req, res, next) {
 
     if (status === 'Confirmed' && !order.confirmedAt) updates.confirmedAt = new Date();
     if (status === 'Shipped') updates.shippedAt = new Date();
-    if (status === 'Completed') updates.completedAt = new Date();
+    const codOrder = isCodOrder(order);
+    if (status === 'Completed') {
+      updates.completedAt = new Date();
+      if (codOrder && order.paymentStatus !== 'Paid') {
+        updates.paymentStatus = 'Paid';
+        const codPayment = order.payments?.find((p) => p.provider === 'cod');
+        if (codPayment) {
+          await codPayment.update({
+            status: 'captured',
+            verifiedVia: 'cod',
+            rawPayload: {
+              ...(codPayment.rawPayload && typeof codPayment.rawPayload === 'object'
+                ? codPayment.rawPayload
+                : {}),
+              cashCollectedAt: new Date().toISOString(),
+              collectedByAdminId: Number(req.admin.id)
+            }
+          });
+        }
+      }
+    }
 
     // Cancellation rollback if cancelled prior to shipping and already paid/deducted
     if (status === 'Cancelled' && order.status !== 'Cancelled') {
@@ -349,6 +417,12 @@ export async function adminUpdateOrderStatus(req, res, next) {
           await issueGatewayRefund({ payment: capturedPayment, reason: 'admin_cancel' });
         }
         updates.paymentStatus = 'Refunded';
+      } else if (codOrder && order.status !== 'Pending') {
+        await rollbackOrderStock(order.items, order.orderNumber, `admin:${req.admin.id}`);
+        const codPayment = order.payments?.find((p) => p.provider === 'cod');
+        if (codPayment) {
+          await codPayment.update({ status: 'failed' });
+        }
       }
     }
 
@@ -429,7 +503,6 @@ export async function adminExportOrdersCsv(req, res, next) {
       'PaymentStatus',
       'Subtotal',
       'TaxTotal',
-      'ShippingFee',
       'GrandTotal'
     ];
     const rows = orders.map((o) =>
@@ -443,7 +516,6 @@ export async function adminExportOrdersCsv(req, res, next) {
         o.paymentStatus,
         Number(o.subtotal).toFixed(2),
         Number(o.taxTotal).toFixed(2),
-        Number(o.shippingFee).toFixed(2),
         Number(o.grandTotal).toFixed(2)
       ]
         .map(escapeCsv)
