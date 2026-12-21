@@ -4,7 +4,7 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 
 export default function AdminLoginPage() {
   const { login } = useAdminAuth();
-  const [email, setEmail] = useState('admin@partbook.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +48,7 @@ export default function AdminLoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="pb-input"
+              placeholder="Enter admin email"
             />
           </div>
 
