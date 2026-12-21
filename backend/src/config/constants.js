@@ -33,6 +33,7 @@ export const PART_REQUEST_STATUSES = [
 export const PART_CATEGORIES = [
   'Engine & Drivetrain',
   'Braking System',
+  'Wheels & Alloys',
   'Suspension & Steering',
   'Electrical & Lighting',
   'Filters & Fluids',
@@ -46,6 +47,7 @@ export const PART_CATEGORIES = [
 export const DEFAULT_CATEGORY_TAX_RATES = {
   'Engine & Drivetrain': 28,
   'Braking System': 28,
+  'Wheels & Alloys': 28,
   'Suspension & Steering': 28,
   'Electrical & Lighting': 18,
   'Filters & Fluids': 18,

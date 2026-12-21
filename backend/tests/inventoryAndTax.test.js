@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { DEFAULT_CATEGORY_TAX_RATES, PART_CATEGORIES } from '../src/config/constants.js';
 import { calculateOrderTotals } from '../src/services/taxService.js';
 import { Product } from '../src/models/mongo/Product.js';
 import { StockHistory } from '../src/models/mongo/StockHistory.js';
@@ -7,6 +8,28 @@ import { deductOrderStock, InsufficientStockError } from '../src/services/invent
 describe('Commerce: GST Calculation & Atomic Stock Deduction', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('includes Wheels & Alloys category with 28% default GST rate', () => {
+    expect(PART_CATEGORIES).toContain('Wheels & Alloys');
+    expect(DEFAULT_CATEGORY_TAX_RATES['Wheels & Alloys']).toBe(28);
+    const alloyTotals = calculateOrderTotals([
+      {
+        product: {
+          _id: '507f1f77bcf86cd799439099',
+          sku: 'PARADO-SPL',
+          name: 'Alloy Wheel Set',
+          partNumber: 'PARADO-SPL',
+          category: 'Wheels & Alloys',
+          brand: 'SAI PARADO',
+          price: 1000,
+          taxRate: null
+        },
+        quantity: 1
+      }
+    ]);
+    expect(alloyTotals.taxTotal).toBe(280);
+    expect(alloyTotals.grandTotal).toBe(1280);
   });
 
   it('calculates category GST rates, excludes shipping fee, and computes grand total accurately', () => {

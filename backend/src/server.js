@@ -1,10 +1,11 @@
 import fs from 'fs';
 import http from 'http';
 import https from 'https';
+import { DEFAULT_CATEGORY_TAX_RATES } from './config/constants.js';
 import { env } from './config/env.js';
 import { connectMongoDB } from './config/mongodb.js';
 import { connectMySQL } from './config/mysql.js';
-import { sequelize } from './models/mysql/index.js';
+import { CategoryTaxRate, sequelize } from './models/mysql/index.js';
 import { createApp } from './app.js';
 import { verifyEmailTransport } from './services/emailService.js';
 import { verifyMediaStorage } from './services/mediaService.js';
@@ -22,10 +23,28 @@ async function ensureCodPaymentEnums() {
   }
 }
 
+async function ensureDefaultCategoryTaxRates() {
+  try {
+    for (const [category, gstPercentage] of Object.entries(DEFAULT_CATEGORY_TAX_RATES)) {
+      await CategoryTaxRate.findOrCreate({
+        where: { category },
+        defaults: {
+          category,
+          gstPercentage,
+          hsnCode: gstPercentage === 28 ? '8708' : '8421'
+        }
+      });
+    }
+  } catch (err) {
+    console.warn('[Partbook] Default category tax sync skipped:', err.message);
+  }
+}
+
 async function startServer() {
   await connectMySQL();
   await sequelize.sync();
   await ensureCodPaymentEnums();
+  await ensureDefaultCategoryTaxRates();
   console.log('[Partbook] MySQL connected & models synchronized.');
 
   await connectMongoDB();

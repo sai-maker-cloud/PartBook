@@ -1,6 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminApi } from '../api/adminClient';
 
+const PRESET_CATEGORIES = [
+  'Engine & Drivetrain',
+  'Braking System',
+  'Wheels & Alloys',
+  'Suspension & Steering',
+  'Electrical & Lighting',
+  'Filters & Fluids',
+  'Clutch & Transmission',
+  'Body & Mirrors',
+  'Cooling & HVAC',
+  'Exhaust & Emissions',
+  'Tools & Workshop'
+];
+
 export default function TaxConfigPage() {
   const [rates, setRates] = useState([]);
   const [form, setForm] = useState({ category: '', gstPercentage: 28, hsnCode: '8708' });
@@ -46,11 +60,17 @@ export default function TaxConfigPage() {
           <input
             type="text"
             required
+            list="pb-category-presets"
             value={form.category}
             onChange={(e) => setForm({ ...form, category: e.target.value })}
             className="pb-input"
-            placeholder="Braking System"
+            placeholder="Wheels & Alloys"
           />
+          <datalist id="pb-category-presets">
+            {PRESET_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat} />
+            ))}
+          </datalist>
         </div>
         <div>
           <label className="block text-xs font-semibold mb-1">GST %</label>

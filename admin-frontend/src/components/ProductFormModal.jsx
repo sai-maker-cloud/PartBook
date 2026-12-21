@@ -6,6 +6,7 @@ import CameraCaptureModal from './CameraCaptureModal';
 const CATEGORIES = [
   'Engine & Drivetrain',
   'Braking System',
+  'Wheels & Alloys',
   'Suspension & Steering',
   'Electrical & Lighting',
   'Filters & Fluids',

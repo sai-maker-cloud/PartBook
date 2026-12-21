@@ -391,11 +391,12 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
     });
 
     const listRes = await request(app)
-      .get('/api/admin/products')
+      .get('/api/admin/products?category=Wheels+%26+Alloys')
       .set('Authorization', `Bearer ${adminToken}`);
 
     expect(listRes.status).toBe(200);
     expect(listRes.headers['cache-control']).toContain('no-store');
+    expect(Product.find).toHaveBeenCalledWith({ category: 'Wheels & Alloys' });
     expect(listRes.body.items).toHaveLength(1);
     expect(listRes.body.items[0].partNumber).toBe('PARADO-SPL');
   });

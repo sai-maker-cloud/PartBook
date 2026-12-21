@@ -3,9 +3,24 @@ import { Edit3, Plus, Search, Trash2, X } from 'lucide-react';
 import { adminApi } from '../api/adminClient';
 import ProductFormModal from '../components/ProductFormModal';
 
+const CATEGORY_OPTIONS = [
+  'Engine & Drivetrain',
+  'Braking System',
+  'Wheels & Alloys',
+  'Suspension & Steering',
+  'Electrical & Lighting',
+  'Filters & Fluids',
+  'Clutch & Transmission',
+  'Body & Mirrors',
+  'Cooling & HVAC',
+  'Exhaust & Emissions',
+  'Tools & Workshop'
+];
+
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
   const [q, setQ] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -13,15 +28,18 @@ export default function ProductsPage() {
   const [editingProduct, setEditingProduct] = useState(null);
   const requestIdRef = useRef(0);
 
-  const loadProducts = useCallback(async (searchOverride, { silent = false } = {}) => {
+  const loadProducts = useCallback(async (searchOverride, categoryOverride, { silent = false } = {}) => {
     const query = (searchOverride !== undefined ? searchOverride : q).trim();
+    const cat = categoryOverride !== undefined ? categoryOverride : categoryFilter;
     const requestId = ++requestIdRef.current;
     if (!silent) setLoading(true);
     setErrorMsg('');
     try {
-      const res = await adminApi(
-        `/admin/products${query ? `?q=${encodeURIComponent(query)}` : ''}`
-      );
+      const params = new URLSearchParams();
+      if (query) params.set('q', query);
+      if (cat) params.set('category', cat);
+      const qs = params.toString();
+      const res = await adminApi(`/admin/products${qs ? `?${qs}` : ''}`);
       if (requestId !== requestIdRef.current) return;
       setProducts(Array.isArray(res?.items) ? res.items : []);
     } catch (err) {
@@ -32,14 +50,14 @@ export default function ProductsPage() {
         setLoading(false);
       }
     }
-  }, [q]);
+  }, [q, categoryFilter]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      loadProducts(q);
+      loadProducts(q, categoryFilter);
     }, 180);
     return () => clearTimeout(timer);
-  }, [q, loadProducts]);
+  }, [q, categoryFilter, loadProducts]);
 
   const handleProductSaved = async (savedProduct, isEdit) => {
     if (savedProduct?._id) {
@@ -58,11 +76,12 @@ export default function ProductsPage() {
       setSuccessMsg(isEdit ? 'Part updated successfully.' : 'Part published successfully.');
     }
 
-    if (!isEdit && q.trim() !== '') {
+    if (!isEdit && (q.trim() !== '' || categoryFilter !== '')) {
       setQ('');
-      await loadProducts('', { silent: Boolean(savedProduct?._id) });
+      setCategoryFilter('');
+      await loadProducts('', '', { silent: Boolean(savedProduct?._id) });
     } else {
-      await loadProducts(isEdit ? q : '', { silent: Boolean(savedProduct?._id) });
+      await loadProducts(isEdit ? q : '', isEdit ? categoryFilter : '', { silent: Boolean(savedProduct?._id) });
     }
   };
 
@@ -116,42 +135,58 @@ export default function ProductsPage() {
         </button>
       </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          loadProducts(q);
-        }}
-        autoComplete="off"
-        className="flex max-w-md gap-1"
-      >
-        <div className="relative flex-1">
-          <input
-            type="search"
-            name="pb_catalog_filter"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            data-lpignore="true"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search Part Number, Part Name, Brand..."
-            className="pb-input pr-8"
-          />
-          {q && (
-            <button
-              type="button"
-              onClick={() => setQ('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#525252] hover:text-black"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-        <button type="submit" className="pb-btn-primary px-3" aria-label="Search parts">
-          <Search className="w-4 h-4" />
-        </button>
-      </form>
+      <div className="flex flex-wrap items-center gap-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadProducts(q, categoryFilter);
+          }}
+          autoComplete="off"
+          className="flex flex-1 min-w-[240px] max-w-md gap-1"
+        >
+          <div className="relative flex-1">
+            <input
+              type="search"
+              name="pb_catalog_filter"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              data-lpignore="true"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search Part Number, Part Name, Brand..."
+              className="pb-input pr-8"
+            />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#525252] hover:text-black"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <button type="submit" className="pb-btn-primary px-3" aria-label="Search parts">
+            <Search className="w-4 h-4" />
+          </button>
+        </form>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          aria-label="Filter by category"
+          className="pb-input w-full sm:w-56"
+        >
+          <option value="">All Categories</option>
+          {CATEGORY_OPTIONS.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {successMsg && (
         <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium flex items-center justify-between gap-2">
@@ -243,15 +278,18 @@ export default function ProductsPage() {
               {products.length === 0 && (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-[#525252]">
-                    {q.trim() ? (
+                    {q.trim() || categoryFilter ? (
                       <>
-                        No products match <strong>&ldquo;{q.trim()}&rdquo;</strong>.{' '}
+                        No products match the active filter.{' '}
                         <button
                           type="button"
-                          onClick={() => setQ('')}
+                          onClick={() => {
+                            setQ('');
+                            setCategoryFilter('');
+                          }}
                           className="underline text-black font-semibold"
                         >
-                          Clear search
+                          Clear filters
                         </button>
                       </>
                     ) : (

@@ -1,3 +1,4 @@
+import { PART_CATEGORIES } from '../config/constants.js';
 import { CartItem } from '../models/mysql/index.js';
 import { Product } from '../models/mongo/Product.js';
 import { StockHistory } from '../models/mongo/StockHistory.js';
@@ -183,7 +184,7 @@ export async function listProducts(req, res, next) {
         totalPages: Math.ceil(total / limit) || 1
       },
       facets: {
-        categories: categories.sort(),
+        categories: Array.from(new Set([...PART_CATEGORIES, ...categories])).sort(),
         brands: brands.sort(),
         vehicleMakes: makes.filter(Boolean).sort()
       }
@@ -280,7 +281,11 @@ export async function getProductById(req, res, next) {
 export async function adminListProducts(req, res, next) {
   try {
     const q = String(req.query.q || '').trim();
+    const category = String(req.query.category || '').trim();
     const filter = {};
+    if (category) {
+      filter.category = category;
+    }
     if (q) {
       const regex = new RegExp(escapeRegex(q), 'i');
       filter.$or = [

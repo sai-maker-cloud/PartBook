@@ -20,11 +20,15 @@ const CATEGORIES = [
   'All Parts',
   'Engine & Drivetrain',
   'Braking System',
+  'Wheels & Alloys',
   'Suspension & Steering',
   'Electrical & Lighting',
   'Filters & Fluids',
   'Clutch & Transmission',
-  'Cooling & HVAC'
+  'Body & Mirrors',
+  'Cooling & HVAC',
+  'Exhaust & Emissions',
+  'Tools & Workshop'
 ];
 
 function HighlightMatch({ text, query }) {

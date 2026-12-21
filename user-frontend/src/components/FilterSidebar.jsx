@@ -1,6 +1,20 @@
 import React from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 
+const DEFAULT_CATEGORIES = [
+  'Engine & Drivetrain',
+  'Braking System',
+  'Wheels & Alloys',
+  'Suspension & Steering',
+  'Electrical & Lighting',
+  'Filters & Fluids',
+  'Clutch & Transmission',
+  'Body & Mirrors',
+  'Cooling & HVAC',
+  'Exhaust & Emissions',
+  'Tools & Workshop'
+];
+
 export default function FilterSidebar({
   open,
   onClose,
@@ -9,7 +23,9 @@ export default function FilterSidebar({
   onChange,
   onReset
 }) {
-  const categories = facets?.categories || [];
+  const categories = Array.from(
+    new Set([...DEFAULT_CATEGORIES, ...(facets?.categories || [])])
+  ).sort();
   const brands = facets?.brands || [];
   const makes = facets?.vehicleMakes || [];
 
