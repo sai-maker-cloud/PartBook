@@ -5,17 +5,29 @@ const client = new OAuth2Client(env.google.clientId || undefined);
 
 export async function verifyGoogleIdToken(idToken) {
   if (!env.google.clientId) {
-    throw new Error('GOOGLE_CLIENT_ID is not configured on the server');
+    const err = new Error('Google Sign-In is not configured on the server');
+    err.statusCode = 503;
+    throw err;
   }
 
-  const ticket = await client.verifyIdToken({
-    idToken,
-    audience: env.google.clientId
-  });
+  let ticket;
+  try {
+    ticket = await client.verifyIdToken({
+      idToken,
+      audience: env.google.clientId
+    });
+  } catch {
+    const err = new Error('Invalid or expired Google sign-in token');
+    err.statusCode = 401;
+    throw err;
+  }
+
   const payload = ticket.getPayload();
 
   if (!payload || !payload.email_verified) {
-    throw new Error('Google email account is not verified');
+    const err = new Error('Google email account is not verified');
+    err.statusCode = 401;
+    throw err;
   }
 
   return {
