@@ -45,6 +45,14 @@ const router = Router();
 // Strictly blocks all standard user tokens; requires valid Admin JWT
 router.use(verifyAdminToken);
 
+// Prevent browser/proxy caching on all live admin operational data
+router.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
+
 // KPI Overview & Audit Logs
 router.get('/overview', getAdminOverviewStats);
 router.get('/audit-logs', getAuditLogs);

@@ -8,14 +8,20 @@ export default function InventoryPage() {
   const [history, setHistory] = useState([]);
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [restockTarget, setRestockTarget] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const loadData = useCallback(async () => {
-    const [prodRes, histRes] = await Promise.all([
-      adminApi(`/admin/products${lowStockOnly ? '?lowStockOnly=true' : ''}`),
-      adminApi('/admin/stock-history')
-    ]);
-    setProducts(prodRes.items || []);
-    setHistory(histRes.items || []);
+    setErrorMsg('');
+    try {
+      const [prodRes, histRes] = await Promise.all([
+        adminApi(`/admin/products${lowStockOnly ? '?lowStockOnly=true' : ''}`),
+        adminApi('/admin/stock-history')
+      ]);
+      setProducts(Array.isArray(prodRes?.items) ? prodRes.items : []);
+      setHistory(Array.isArray(histRes?.items) ? histRes.items : []);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
   }, [lowStockOnly]);
 
   useEffect(() => {
@@ -41,6 +47,15 @@ export default function InventoryPage() {
           <span>Show Low-Stock Only</span>
         </label>
       </div>
+
+      {errorMsg && (
+        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium flex items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={loadData} className="underline font-semibold shrink-0">
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="border border-[#E5E5E5] overflow-x-auto">
         <table className="w-full text-xs">

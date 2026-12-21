@@ -363,4 +363,40 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
     );
     expect(res.body.product.partNumber).toBe('PN-9864-KIT');
   });
+
+  it('returns uncached admin product listings including newly added and low-stock parts', async () => {
+    vi.spyOn(Admin, 'findByPk').mockResolvedValue({
+      id: 1,
+      email: 'admin@partbook.com',
+      role: 'super_admin',
+      isActive: true
+    });
+    const fakeSort = vi.fn().mockResolvedValueOnce([
+      {
+        _id: '6b2935b588752a19178d7aa9',
+        name: 'Alloy Wheel Set',
+        partNumber: 'PARADO-SPL',
+        sku: 'PARADO-SPL',
+        stock: 2,
+        lowStockThreshold: 5,
+        isActive: true
+      }
+    ]);
+    vi.spyOn(Product, 'find').mockReturnValueOnce({ sort: fakeSort });
+
+    const adminToken = signAdminAccessToken({
+      id: 1,
+      email: 'admin@partbook.com',
+      role: 'super_admin'
+    });
+
+    const listRes = await request(app)
+      .get('/api/admin/products')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(listRes.status).toBe(200);
+    expect(listRes.headers['cache-control']).toContain('no-store');
+    expect(listRes.body.items).toHaveLength(1);
+    expect(listRes.body.items[0].partNumber).toBe('PARADO-SPL');
+  });
 });

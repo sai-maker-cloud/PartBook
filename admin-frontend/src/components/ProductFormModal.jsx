@@ -134,21 +134,25 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
         fd.append('images', file);
       }
 
-      if (initialProduct) {
-        await adminApi(`/admin/products/${initialProduct._id}`, {
+      let savedProduct = null;
+      const isEdit = Boolean(initialProduct);
+      if (isEdit) {
+        const res = await adminApi(`/admin/products/${initialProduct._id}`, {
           method: 'PUT',
           body: fd,
           isFormData: true
         });
+        savedProduct = res?.product || null;
       } else {
-        await adminApi('/admin/products', {
+        const res = await adminApi('/admin/products', {
           method: 'POST',
           body: fd,
           isFormData: true
         });
+        savedProduct = res?.product || null;
       }
 
-      onSaved();
+      onSaved(savedProduct, isEdit);
       onClose();
     } catch (err) {
       setError(err.message);

@@ -68,6 +68,7 @@ export async function adminApi(path, options = {}) {
     method,
     headers,
     credentials: 'include',
+    cache: 'no-store',
     body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined
   });
 

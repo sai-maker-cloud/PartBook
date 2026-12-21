@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Edit3, Plus, Search, Trash2, X } from 'lucide-react';
 import { adminApi } from '../api/adminClient';
 import ProductFormModal from '../components/ProductFormModal';
 
@@ -8,28 +8,67 @@ export default function ProductsPage() {
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const requestIdRef = useRef(0);
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
+  const loadProducts = useCallback(async (searchOverride, { silent = false } = {}) => {
+    const query = (searchOverride !== undefined ? searchOverride : q).trim();
+    const requestId = ++requestIdRef.current;
+    if (!silent) setLoading(true);
     setErrorMsg('');
     try {
-      const res = await adminApi(`/admin/products${q ? `?q=${encodeURIComponent(q)}` : ''}`);
-      setProducts(res.items || []);
+      const res = await adminApi(
+        `/admin/products${query ? `?q=${encodeURIComponent(query)}` : ''}`
+      );
+      if (requestId !== requestIdRef.current) return;
+      setProducts(Array.isArray(res?.items) ? res.items : []);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       setErrorMsg(err.message);
     } finally {
-      setLoading(false);
+      if (!silent && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [q]);
 
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    const timer = setTimeout(() => {
+      loadProducts(q);
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [q, loadProducts]);
+
+  const handleProductSaved = async (savedProduct, isEdit) => {
+    if (savedProduct?._id) {
+      setProducts((prev) => {
+        const filtered = prev.filter((item) => item._id !== savedProduct._id);
+        return isEdit
+          ? prev.map((item) => (item._id === savedProduct._id ? savedProduct : item))
+          : [savedProduct, ...filtered];
+      });
+      setSuccessMsg(
+        isEdit
+          ? `Updated "${savedProduct.name}" (${savedProduct.partNumber || savedProduct.sku}).`
+          : `Published "${savedProduct.name}" (${savedProduct.partNumber || savedProduct.sku}).`
+      );
+    } else {
+      setSuccessMsg(isEdit ? 'Part updated successfully.' : 'Part published successfully.');
+    }
+
+    if (!isEdit && q.trim() !== '') {
+      setQ('');
+      await loadProducts('', { silent: Boolean(savedProduct?._id) });
+    } else {
+      await loadProducts(isEdit ? q : '', { silent: Boolean(savedProduct?._id) });
+    }
+  };
 
   const handleToggleActive = async (product) => {
     setErrorMsg('');
+    setSuccessMsg('');
     try {
       await adminApi(`/admin/products/${product._id}`, {
         method: 'PUT',
@@ -45,8 +84,10 @@ export default function ProductsPage() {
     const partNo = product.partNumber || product.oemNumber || product.sku;
     if (!window.confirm(`Permanently delete ${product.name} (${partNo})?`)) return;
     setErrorMsg('');
+    setSuccessMsg('');
     try {
       await adminApi(`/admin/products/${product._id}`, { method: 'DELETE' });
+      setSuccessMsg(`Deleted "${product.name}" (${partNo}).`);
       await loadProducts();
     } catch (err) {
       setErrorMsg(err.message);
@@ -66,6 +107,7 @@ export default function ProductsPage() {
           type="button"
           onClick={() => {
             setEditingProduct(null);
+            setSuccessMsg('');
             setModalOpen(true);
           }}
           className="pb-btn-primary gap-1.5"
@@ -74,21 +116,59 @@ export default function ProductsPage() {
         </button>
       </div>
 
-      <div className="flex max-w-md">
-        <input
-          type="text"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search Part Number, Part Name, Brand..."
-          className="pb-input"
-        />
-        <button type="button" onClick={loadProducts} className="pb-btn-primary px-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          loadProducts(q);
+        }}
+        autoComplete="off"
+        className="flex max-w-md gap-1"
+      >
+        <div className="relative flex-1">
+          <input
+            type="search"
+            name="pb_catalog_filter"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            data-lpignore="true"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search Part Number, Part Name, Brand..."
+            className="pb-input pr-8"
+          />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#525252] hover:text-black"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        <button type="submit" className="pb-btn-primary px-3" aria-label="Search parts">
           <Search className="w-4 h-4" />
         </button>
-      </div>
+      </form>
+
+      {successMsg && (
+        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium flex items-center justify-between gap-2">
+          <span>{successMsg}</span>
+          <button type="button" onClick={() => setSuccessMsg('')} aria-label="Dismiss message">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
-        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium">{errorMsg}</div>
+        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium flex items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => loadProducts()} className="underline font-semibold shrink-0">
+            Retry
+          </button>
+        </div>
       )}
 
       {loading ? (
@@ -114,7 +194,7 @@ export default function ProductsPage() {
                     <img
                       src={p.images?.[0]?.url || 'https://placehold.co/80x80/F8F9FA/1A1A1A?text=PB'}
                       alt={p.name}
-                      className="w-10 h-10 object-cover border border-[#E5E5E5]"
+                      className="w-10 h-10 object-cover border border-[#E5E5E5] shrink-0"
                     />
                     <div>
                       <p className="font-semibold">{p.name}</p>
@@ -138,11 +218,12 @@ export default function ProductsPage() {
                       {p.isActive ? 'Active' : 'Inactive'}
                     </button>
                   </td>
-                  <td className="p-3 text-right space-x-2">
+                  <td className="p-3 text-right space-x-2 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => {
                         setEditingProduct(p);
+                        setSuccessMsg('');
                         setModalOpen(true);
                       }}
                       className="inline-flex items-center gap-1 px-2 py-1 border border-[#E5E5E5] hover:border-black"
@@ -162,7 +243,22 @@ export default function ProductsPage() {
               {products.length === 0 && (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-[#525252]">
-                    No products listed yet. Click <strong>+ Add New Part</strong> to add your first real product.
+                    {q.trim() ? (
+                      <>
+                        No products match <strong>&ldquo;{q.trim()}&rdquo;</strong>.{' '}
+                        <button
+                          type="button"
+                          onClick={() => setQ('')}
+                          className="underline text-black font-semibold"
+                        >
+                          Clear search
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        No products listed yet. Click <strong>+ Add New Part</strong> to add your first real product.
+                      </>
+                    )}
                   </td>
                 </tr>
               )}
@@ -175,7 +271,7 @@ export default function ProductsPage() {
         open={modalOpen}
         initialProduct={editingProduct}
         onClose={() => setModalOpen(false)}
-        onSaved={loadProducts}
+        onSaved={handleProductSaved}
       />
     </div>
   );

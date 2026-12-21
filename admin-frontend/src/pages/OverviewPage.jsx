@@ -20,8 +20,9 @@ export default function OverviewPage() {
   const kpis = data?.kpis || {};
   const cards = [
     { label: 'Total Paid Revenue', value: `₹${Number(kpis.totalRevenue || 0).toLocaleString('en-IN')}` },
-    { label: 'Total Orders', value: kpis.totalOrders ?? 0 },
-    { label: 'Verified Users', value: kpis.verifiedUsers ?? 0 },
+    { label: 'Total Orders', value: kpis.totalOrders ?? 0, link: '/orders' },
+    { label: 'Listed Products', value: kpis.totalProducts ?? 0, link: '/products' },
+    { label: 'Verified Users', value: kpis.verifiedUsers ?? 0, link: '/users' },
     { label: 'Low-Stock Parts (<5)', value: kpis.lowStockParts ?? 0, link: '/inventory' },
     { label: 'Pending Part Requests', value: kpis.pendingPartRequests ?? 0, link: '/part-requests' }
   ];

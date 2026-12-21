@@ -292,7 +292,7 @@ export async function adminListProducts(req, res, next) {
       ];
     }
     if (req.query.lowStockOnly === 'true') {
-      filter.$expr = { $lt: ['$stock', '$lowStockThreshold'] };
+      filter.$expr = { $lt: ['$stock', { $ifNull: ['$lowStockThreshold', 5] }] };
     }
 
     const products = await Product.find(filter).sort({ createdAt: -1 });
