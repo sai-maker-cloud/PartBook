@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getSitemapXml } from '../controllers/sitemapController.js';
 import { issueCsrfToken } from '../middleware/csrfMiddleware.js';
 import adminAuthRoutes from './adminAuthRoutes.js';
 import adminRoutes from './adminRoutes.js';
@@ -20,6 +21,7 @@ router.get('/health', (_req, res) => {
 });
 
 router.get('/csrf-token', issueCsrfToken);
+router.get('/sitemap.xml', getSitemapXml);
 
 // User Portal Routes
 router.use('/auth', userAuthRoutes);

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /cart
+Disallow: /dashboard
+
+Sitemap: https://www.partbook.shop/sitemap.xml

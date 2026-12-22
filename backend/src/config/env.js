@@ -96,6 +96,17 @@ export const env = {
       .filter(Boolean)
   },
 
+  seo: {
+    canonicalSiteUrl: (() => {
+      const explicit = (process.env.SITE_CANONICAL_URL || '').trim().replace(/\/+$/, '');
+      if (explicit) return explicit;
+      const frontend = (process.env.USER_FRONTEND_URL || 'http://localhost:5173')
+        .trim()
+        .replace(/\/+$/, '');
+      return frontend === 'https://partbook.shop' ? 'https://www.partbook.shop' : frontend;
+    })()
+  },
+
   tls: {
     enforceHttps: process.env.ENFORCE_HTTPS === 'true' || isProd,
     certPath: process.env.TLS_CERT_PATH || '',

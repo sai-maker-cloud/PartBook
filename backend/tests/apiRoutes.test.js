@@ -400,4 +400,31 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
     expect(listRes.body.items).toHaveLength(1);
     expect(listRes.body.items[0].partNumber).toBe('PARADO-SPL');
   });
+
+  it('serves dynamic XML sitemap with canonical storefront and active product URLs', async () => {
+    const mockSelect = {
+      sort: () => ({
+        limit: () => ({
+          lean: async () => [
+            { _id: '6b2935b588752a19178d7aa9', updatedAt: new Date('2026-12-21T14:20:37.315Z') }
+          ]
+        })
+      })
+    };
+    vi.spyOn(Product, 'find').mockReturnValueOnce({ select: () => mockSelect });
+
+    const origCanonical = env.seo.canonicalSiteUrl;
+    try {
+      env.seo.canonicalSiteUrl = 'https://www.partbook.shop';
+      const res = await request(app).get('/api/sitemap.xml');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toContain('application/xml');
+      expect(res.text).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+      expect(res.text).toContain('<loc>https://www.partbook.shop/</loc>');
+      expect(res.text).toContain('<loc>https://www.partbook.shop/request-part</loc>');
+      expect(res.text).toContain('<loc>https://www.partbook.shop/parts/6b2935b588752a19178d7aa9</loc>');
+    } finally {
+      env.seo.canonicalSiteUrl = origCanonical;
+    }
+  });
 });
