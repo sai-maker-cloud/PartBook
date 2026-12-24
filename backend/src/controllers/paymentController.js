@@ -1,5 +1,4 @@
 import crypto from 'crypto';
-import { env } from '../config/env.js';
 import {
   CartItem,
   Order,
@@ -20,9 +19,7 @@ import {
   fetchAndVerifyRazorpayPayment,
   issueGatewayRefund,
   verifyRazorpayPaymentSignature,
-  verifyRazorpayWebhookSignature,
-  verifyStripePaymentIntent,
-  verifyStripeWebhookSignature
+  verifyRazorpayWebhookSignature
 } from '../services/paymentService.js';
 import { calculateOrderTotals, getCategoryTaxRateMap, round2 } from '../services/taxService.js';
 
@@ -148,7 +145,7 @@ export async function confirmPaidOrderAndDeductStock({
     });
   } catch (err) {
     // If simultaneous checkout depleted stock right after full payment capture, auto-refund live payments
-    if (err instanceof InsufficientStockError && paymentRecord && verifiedVia !== 'sandbox') {
+    if (err instanceof InsufficientStockError && paymentRecord) {
       try {
         await paymentRecord.update({
           providerPaymentId,
@@ -352,14 +349,11 @@ export async function verifyRazorpayPayment(req, res, next) {
       return res.status(404).json({ success: false, message: 'Payment session not found' });
     }
 
-    const isSandboxOrder = razorpayOrderId.startsWith('order_rzp_sbx_') && env.payments.allowSandboxPayments;
-    const valid = isSandboxOrder
-      ? true
-      : verifyRazorpayPaymentSignature({
-        razorpayOrderId,
-        razorpayPaymentId,
-        razorpaySignature
-      });
+    const valid = verifyRazorpayPaymentSignature({
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature
+    });
 
     if (!valid) {
       await paymentRecord.update({ status: 'failed' });
@@ -373,19 +367,17 @@ export async function verifyRazorpayPayment(req, res, next) {
     let paidCurrency = paymentRecord.currency || 'INR';
     let resolvedMethod = paymentMethod;
 
-    if (!isSandboxOrder) {
-      const rzpDetails = await fetchAndVerifyRazorpayPayment(razorpayPaymentId, razorpayOrderId);
-      if (rzpDetails) {
-        if (!rzpDetails.matchesOrder || !rzpDetails.isCaptured) {
-          return res.status(400).json({
-            success: false,
-            message: 'Razorpay payment is not captured for this order'
-          });
-        }
-        paidAmountPaise = rzpDetails.amountPaise;
-        paidCurrency = rzpDetails.currency;
-        resolvedMethod = rzpDetails.method;
+    const rzpDetails = await fetchAndVerifyRazorpayPayment(razorpayPaymentId, razorpayOrderId);
+    if (rzpDetails) {
+      if (!rzpDetails.matchesOrder || !rzpDetails.isCaptured) {
+        return res.status(400).json({
+          success: false,
+          message: 'Razorpay payment is not captured for this order'
+        });
       }
+      paidAmountPaise = rzpDetails.amountPaise;
+      paidCurrency = rzpDetails.currency;
+      resolvedMethod = rzpDetails.method;
     }
 
     const result = await confirmPaidOrderAndDeductStock({
@@ -394,7 +386,7 @@ export async function verifyRazorpayPayment(req, res, next) {
       providerPaymentId: razorpayPaymentId,
       providerSignature: razorpaySignature,
       paymentMethod: resolvedMethod,
-      verifiedVia: isSandboxOrder ? 'sandbox' : 'callback',
+      verifiedVia: 'callback',
       paidAmountPaise,
       paidCurrency,
       rawPayload: req.body
@@ -403,125 +395,6 @@ export async function verifyRazorpayPayment(req, res, next) {
     return res.json({
       success: true,
       message: 'Payment verified and order confirmed',
-      orderNumber: result.order.orderNumber,
-      invoiceNumber: result.order.invoiceNumber,
-      orderId: Number(result.order.id),
-      emailDelivery: result.emailDelivery
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function verifyStripePayment(req, res, next) {
-  try {
-    const { orderId, paymentIntentId } = req.body;
-    const paymentRecord = await Payment.findOne({
-      where: {
-        orderId,
-        userId: req.user.id,
-        provider: 'stripe',
-        providerOrderId: paymentIntentId
-      }
-    });
-
-    if (!paymentRecord) {
-      return res.status(404).json({ success: false, message: 'Stripe payment session not found' });
-    }
-
-    const isSandboxIntent = paymentIntentId.startsWith('pi_sbx_') && env.payments.allowSandboxPayments;
-    let verification;
-    if (isSandboxIntent) {
-      verification = {
-        succeeded: true,
-        amountReceivedPaise: Math.round(Number(paymentRecord.amount) * 100),
-        currency: paymentRecord.currency || 'INR',
-        paymentMethod: 'card',
-        raw: { sandbox: true }
-      };
-    } else {
-      verification = await verifyStripePaymentIntent(paymentIntentId);
-    }
-
-    if (!verification.succeeded) {
-      return res.status(400).json({
-        success: false,
-        message: `Stripe payment not completed (status: ${verification.status})`
-      });
-    }
-
-    const result = await confirmPaidOrderAndDeductStock({
-      orderId,
-      paymentRecord,
-      providerPaymentId: paymentIntentId,
-      providerSignature: 'stripe_intent_verified',
-      paymentMethod: verification.paymentMethod,
-      verifiedVia: isSandboxIntent ? 'sandbox' : 'callback',
-      paidAmountPaise: verification.amountReceivedPaise,
-      paidCurrency: verification.currency,
-      rawPayload: verification.raw
-    });
-
-    return res.json({
-      success: true,
-      message: 'Stripe payment verified and order confirmed',
-      orderNumber: result.order.orderNumber,
-      invoiceNumber: result.order.invoiceNumber,
-      orderId: Number(result.order.id),
-      emailDelivery: result.emailDelivery
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function verifySandboxPayment(req, res, next) {
-  try {
-    if (!env.payments.allowSandboxPayments) {
-      return res.status(403).json({
-        success: false,
-        message: 'Sandbox payment confirmation is disabled in production'
-      });
-    }
-
-    const { orderId, paymentMethod } = req.body;
-    const paymentRecord = await Payment.findOne({
-      where: { orderId, userId: req.user.id }
-    });
-
-    if (!paymentRecord) {
-      return res.status(404).json({ success: false, message: 'Payment record not found' });
-    }
-
-    const isEligibleSandbox =
-      paymentRecord.provider === 'sandbox' ||
-      paymentRecord.providerOrderId.startsWith('order_rzp_sbx_') ||
-      paymentRecord.providerOrderId.startsWith('pi_sbx_') ||
-      paymentRecord.providerOrderId.startsWith('sbx_ord_');
-
-    if (!isEligibleSandbox || paymentRecord.provider === 'cod') {
-      return res.status(403).json({
-        success: false,
-        message: 'Live gateway or Cash on Delivery orders cannot be confirmed via sandbox endpoint'
-      });
-    }
-
-    const fakeTxnId = `pay_sbx_${crypto.randomBytes(6).toString('hex')}`;
-    const result = await confirmPaidOrderAndDeductStock({
-      orderId,
-      paymentRecord,
-      providerPaymentId: fakeTxnId,
-      providerSignature: 'sandbox_verified',
-      paymentMethod,
-      verifiedVia: 'sandbox',
-      paidAmountPaise: Math.round(Number(paymentRecord.amount) * 100),
-      paidCurrency: paymentRecord.currency || 'INR',
-      rawPayload: { mode: 'sandbox', paymentMethod }
-    });
-
-    return res.json({
-      success: true,
-      message: 'Sandbox payment verified and order confirmed',
       orderNumber: result.order.orderNumber,
       invoiceNumber: result.order.invoiceNumber,
       orderId: Number(result.order.id),
@@ -712,39 +585,5 @@ export async function handleRazorpayWebhook(req, res, next) {
     return res.json({ received: true });
   } catch (err) {
     next(err);
-  }
-}
-
-export async function handleStripeWebhook(req, res, next) {
-  try {
-    const signature = req.headers['stripe-signature'];
-    const event = verifyStripeWebhookSignature({
-      rawBody: req.rawBody,
-      signature
-    });
-
-    if (event.type === 'payment_intent.succeeded') {
-      const intent = event.data.object;
-      const paymentRecord = await Payment.findOne({
-        where: { providerOrderId: intent.id }
-      });
-      if (paymentRecord) {
-        await confirmPaidOrderAndDeductStock({
-          orderId: paymentRecord.orderId,
-          paymentRecord,
-          providerPaymentId: intent.id,
-          providerSignature: String(signature),
-          paymentMethod: intent.payment_method_types?.[0] || 'card',
-          verifiedVia: 'webhook',
-          paidAmountPaise: Number(intent.amount_received),
-          paidCurrency: String(intent.currency || 'INR').toUpperCase(),
-          rawPayload: intent
-        });
-      }
-    }
-
-    return res.json({ received: true });
-  } catch (err) {
-    return res.status(400).json({ success: false, message: `Webhook error: ${err.message}` });
   }
 }

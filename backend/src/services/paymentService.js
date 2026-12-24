@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
-import Stripe from 'stripe';
 import { env } from '../config/env.js';
 import { constantTimeEqualHex } from './cryptoService.js';
 
@@ -18,81 +17,28 @@ export function getRazorpayClient() {
   });
 }
 
-export function getStripeClient() {
-  if (!isConfiguredSecret(env.payments.stripeSecretKey)) {
-    return null;
-  }
-  return new Stripe(env.payments.stripeSecretKey);
-}
-
 export async function createPaymentIntent({ provider, amountInr, orderNumber, userEmail }) {
   const amountPaise = Math.round(Number(amountInr) * 100);
 
   if (provider === 'razorpay') {
     const client = getRazorpayClient();
-    if (client) {
-      const rzpOrder = await client.orders.create({
-        amount: amountPaise,
-        currency: 'INR',
-        receipt: orderNumber,
-        payment_capture: 1,
-        notes: { orderNumber, userEmail }
-      });
-      return {
-        provider: 'razorpay',
-        providerOrderId: rzpOrder.id,
-        amount: amountPaise,
-        currency: 'INR',
-        keyId: env.payments.razorpayKeyId,
-        sandbox: false
-      };
-    }
-
-    if (!env.payments.allowSandboxPayments) {
+    if (!client) {
       throw new Error('Razorpay credentials are not configured');
     }
 
+    const rzpOrder = await client.orders.create({
+      amount: amountPaise,
+      currency: 'INR',
+      receipt: orderNumber,
+      payment_capture: 1,
+      notes: { orderNumber, userEmail }
+    });
     return {
       provider: 'razorpay',
-      providerOrderId: `order_rzp_sbx_${orderNumber}`,
+      providerOrderId: rzpOrder.id,
       amount: amountPaise,
       currency: 'INR',
-      keyId: env.payments.razorpayKeyId || 'rzp_test_sandbox',
-      sandbox: true
-    };
-  }
-
-  if (provider === 'stripe') {
-    const stripe = getStripeClient();
-    if (stripe) {
-      const intent = await stripe.paymentIntents.create({
-        amount: amountPaise,
-        currency: 'inr',
-        receipt_email: userEmail,
-        metadata: { orderNumber },
-        automatic_payment_methods: { enabled: true }
-      });
-      return {
-        provider: 'stripe',
-        providerOrderId: intent.id,
-        clientSecret: intent.client_secret,
-        amount: amountPaise,
-        currency: 'INR',
-        sandbox: false
-      };
-    }
-
-    if (!env.payments.allowSandboxPayments) {
-      throw new Error('Stripe credentials are not configured');
-    }
-
-    return {
-      provider: 'stripe',
-      providerOrderId: `pi_sbx_${orderNumber}`,
-      clientSecret: `pi_sbx_secret_${orderNumber}`,
-      amount: amountPaise,
-      currency: 'INR',
-      sandbox: true
+      keyId: env.payments.razorpayKeyId
     };
   }
 
@@ -101,21 +47,7 @@ export async function createPaymentIntent({ provider, amountInr, orderNumber, us
       provider: 'cod',
       providerOrderId: `cod_ord_${orderNumber}`,
       amount: amountPaise,
-      currency: 'INR',
-      sandbox: false
-    };
-  }
-
-  if (provider === 'sandbox') {
-    if (!env.payments.allowSandboxPayments) {
-      throw new Error('Sandbox payment mode is disabled in production');
-    }
-    return {
-      provider: 'sandbox',
-      providerOrderId: `sbx_ord_${orderNumber}`,
-      amount: amountPaise,
-      currency: 'INR',
-      sandbox: true
+      currency: 'INR'
     };
   }
 
@@ -147,14 +79,6 @@ export function verifyRazorpayWebhookSignature({ rawBody, signature, secretOverr
   return constantTimeEqualHex(expected, signature);
 }
 
-export function verifyStripeWebhookSignature({ rawBody, signature }) {
-  const stripe = getStripeClient();
-  if (!stripe || !env.payments.stripeWebhookSecret) {
-    throw new Error('Stripe webhook verification is not configured');
-  }
-  return stripe.webhooks.constructEvent(rawBody, signature, env.payments.stripeWebhookSecret);
-}
-
 export async function fetchAndVerifyRazorpayPayment(razorpayPaymentId, expectedOrderId) {
   const client = getRazorpayClient();
   if (!client) {
@@ -171,27 +95,8 @@ export async function fetchAndVerifyRazorpayPayment(razorpayPaymentId, expectedO
   };
 }
 
-export async function verifyStripePaymentIntent(paymentIntentId) {
-  const stripe = getStripeClient();
-  if (!stripe) {
-    throw new Error('Stripe client is not configured');
-  }
-  const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
-  return {
-    succeeded: intent.status === 'succeeded',
-    status: intent.status,
-    amountReceivedPaise: Number(intent.amount_received),
-    currency: String(intent.currency || '').toUpperCase(),
-    paymentMethod: intent.payment_method_types?.[0] || 'card',
-    raw: intent
-  };
-}
-
 export async function issueGatewayRefund({ payment, reason = 'requested_by_customer' }) {
-  if (!payment || payment.status !== 'captured') {
-    return { refunded: false, mode: 'none' };
-  }
-  if (payment.provider === 'cod') {
+  if (payment?.provider === 'cod') {
     if (payment.status !== 'captured') {
       return { refunded: false, mode: 'cod_not_collected' };
     }
@@ -199,9 +104,8 @@ export async function issueGatewayRefund({ payment, reason = 'requested_by_custo
     return { refunded: true, mode: 'cod_manual', refundId: `rfnd_cod_${payment.id}` };
   }
 
-  if (payment.verifiedVia === 'sandbox' || payment.provider === 'sandbox') {
-    await payment.update({ status: 'refunded' });
-    return { refunded: true, mode: 'sandbox', refundId: `rfnd_sbx_${payment.id}` };
+  if (!payment || payment.status !== 'captured') {
+    return { refunded: false, mode: 'none' };
   }
 
   if (payment.provider === 'razorpay') {
@@ -215,19 +119,6 @@ export async function issueGatewayRefund({ payment, reason = 'requested_by_custo
     });
     await payment.update({ status: 'refunded' });
     return { refunded: true, mode: 'razorpay', refundId: refund.id };
-  }
-
-  if (payment.provider === 'stripe') {
-    const stripe = getStripeClient();
-    if (!stripe || !payment.providerOrderId) {
-      throw new Error('Cannot issue Stripe refund: gateway client or PaymentIntent ID missing');
-    }
-    const refund = await stripe.refunds.create({
-      payment_intent: payment.providerOrderId,
-      reason: 'requested_by_customer'
-    });
-    await payment.update({ status: 'refunded' });
-    return { refunded: true, mode: 'stripe', refundId: refund.id };
   }
 
   return { refunded: false, mode: 'unsupported' };

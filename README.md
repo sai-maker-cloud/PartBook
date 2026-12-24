@@ -19,7 +19,7 @@ partbook/
 │   │   │   ├── mysql/          # User, OtpVerification, Admin, CategoryTaxRate, CartItem, Order, OrderItem, Payment, AuditLog
 │   │   │   └── mongo/          # Product, StockHistory, PartRequest
 │   │   ├── middleware/         # verifyUserToken, requireVerifiedUser, verifyAdminToken, CSRF, rate limiters, Zod, HTTPS
-│   │   ├── services/           # AES-256-GCM crypto, dual JWT, SMS OTP, Google OAuth, Cloudinary/S3/Local media, atomic stock, Razorpay/Stripe, PDFKit, Nodemailer Gmail
+│   │   ├── services/           # AES-256-GCM crypto, dual JWT, Email OTP, Google OAuth, Cloudinary/S3/Local media, atomic stock, Razorpay, PDFKit, Brevo/Gmail
 │   │   ├── controllers/
 │   │   └── routes/
 │   └── tests/                  # Vitest security, inventory, GST, payment HMAC, PDF & API isolation tests

@@ -7,8 +7,7 @@ import { CartItem, Order, OtpVerification, Payment, User, sequelize } from '../s
 import { Product } from '../src/models/mongo/Product.js';
 import {
   confirmCodOrder,
-  confirmPaidOrderAndDeductStock,
-  verifySandboxPayment
+  confirmPaidOrderAndDeductStock
 } from '../src/controllers/paymentController.js';
 import { encryptPII } from '../src/services/cryptoService.js';
 import * as emailService from '../src/services/emailService.js';
@@ -139,75 +138,35 @@ describe('Payments & PDF Order Report Generation', () => {
     expect(pdfBuffer.length).toBeGreaterThan(1500);
   });
 
-  it('blocks verifySandboxPayment from confirming non-sandbox live Razorpay/Stripe orders', async () => {
-    vi.spyOn(Payment, 'findOne').mockResolvedValueOnce({
-      id: 99,
-      orderId: 50,
-      userId: 7,
-      provider: 'razorpay',
-      providerOrderId: 'order_LIVE_RAZORPAY_123'
-    });
+  it('rejects removed stripe and sandbox payment providers in payment intent creation', async () => {
+    await expect(
+      createPaymentIntent({
+        provider: 'stripe',
+        amountInr: 1180,
+        orderNumber: 'PB-STR-001',
+        userEmail: 'buyer@gmail.com'
+      })
+    ).rejects.toThrow('Unsupported payment provider: stripe');
 
-    const req = {
-      user: { id: 7 },
-      body: { orderId: 50, paymentMethod: 'upi' }
-    };
-    const res = {
-      statusCode: 200,
-      body: null,
-      status(code) {
-        this.statusCode = code;
-        return this;
-      },
-      json(payload) {
-        this.body = payload;
-        return this;
-      }
-    };
-
-    await verifySandboxPayment(req, res, vi.fn());
-    expect(res.statusCode).toBe(403);
-    expect(res.body.message).toContain('Live gateway or Cash on Delivery orders cannot be confirmed via sandbox endpoint');
+    await expect(
+      createPaymentIntent({
+        provider: 'sandbox',
+        amountInr: 1180,
+        orderNumber: 'PB-SBX-001',
+        userEmail: 'buyer@gmail.com'
+      })
+    ).rejects.toThrow('Unsupported payment provider: sandbox');
   });
 
-  it('supports Cash on Delivery intent creation, confirmation (keeping paymentStatus Pending), and rejects sandbox confirmation', async () => {
+  it('supports Cash on Delivery intent creation and confirmation (keeping paymentStatus Pending)', async () => {
     const intent = await createPaymentIntent({
       provider: 'cod',
       amountInr: 1180,
-      currency: 'INR',
-      receipt: 'PB-COD-001',
-      notes: {}
+      orderNumber: 'PB-COD-001',
+      userEmail: 'buyer@gmail.com'
     });
     expect(intent.provider).toBe('cod');
-    expect(intent.sandbox).toBe(false);
     expect(intent.providerOrderId).toMatch(/^cod_ord_/);
-
-    // Block sandbox endpoint for COD
-    vi.spyOn(Payment, 'findOne').mockResolvedValueOnce({
-      id: 101,
-      orderId: 61,
-      userId: 7,
-      provider: 'cod',
-      providerOrderId: intent.providerOrderId
-    });
-    const sbxRes = {
-      statusCode: 200,
-      body: null,
-      status(code) {
-        this.statusCode = code;
-        return this;
-      },
-      json(payload) {
-        this.body = payload;
-        return this;
-      }
-    };
-    await verifySandboxPayment(
-      { user: { id: 7 }, body: { orderId: 61, paymentMethod: 'upi' } },
-      sbxRes,
-      vi.fn()
-    );
-    expect(sbxRes.statusCode).toBe(403);
 
     // Confirm COD order cleanly
     const mockPayment = {
@@ -473,8 +432,8 @@ describe('Payments & PDF Order Report Generation', () => {
         ]
       },
       payment: {
-        provider: 'sandbox',
-        providerPaymentId: 'pay_sbx_123456',
+        provider: 'razorpay',
+        providerPaymentId: 'pay_rzp_123456',
         paymentMethod: 'upi'
       },
       includeAdminAlerts: false
@@ -633,7 +592,7 @@ describe('Payments & PDF Order Report Generation', () => {
         confirmedAt: new Date()
       },
       items: [],
-      payment: { provider: 'sandbox', providerPaymentId: 'pay_443', paymentMethod: 'upi' },
+      payment: { provider: 'razorpay', providerPaymentId: 'pay_443', paymentMethod: 'upi' },
       deliveryAddress: '42 MG Road, Gurugram',
       pdfBuffer: Buffer.from('%PDF-1.4 dummy-invoice')
     });
@@ -708,7 +667,7 @@ describe('Payments & PDF Order Report Generation', () => {
         confirmedAt: new Date()
       },
       items: [],
-      payment: { provider: 'sandbox', providerPaymentId: 'pay_brevo', paymentMethod: 'upi' },
+      payment: { provider: 'razorpay', providerPaymentId: 'pay_brevo', paymentMethod: 'upi' },
       deliveryAddress: '42 MG Road, Gurugram',
       pdfBuffer: Buffer.from('%PDF-1.4 brevo-invoice')
     });

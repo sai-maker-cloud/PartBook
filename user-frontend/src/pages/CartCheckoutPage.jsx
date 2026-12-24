@@ -1,67 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { CardElement, Elements, useElements, useStripe } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
 import { CheckCircle2, Download, Mail, ShieldAlert, Trash2 } from 'lucide-react';
 import { apiRequest, downloadPdfReport } from '../api/client';
 import Header from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-
-const stripePublishableKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || '';
-const hasLiveStripeKey =
-  Boolean(stripePublishableKey) && !stripePublishableKey.includes('placeholder');
-const stripePromise = hasLiveStripeKey ? loadStripe(stripePublishableKey) : null;
-
-function StripeCardConfirmation({ pendingStripe, onSuccess, onError }) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [confirming, setConfirming] = useState(false);
-
-  const handleConfirm = async (e) => {
-    e.preventDefault();
-    if (!stripe || !elements) return;
-    setConfirming(true);
-    try {
-      const cardElement = elements.getElement(CardElement);
-      const result = await stripe.confirmCardPayment(pendingStripe.clientSecret, {
-        payment_method: { card: cardElement }
-      });
-      if (result.error) {
-        onError(result.error.message || 'Stripe card confirmation failed');
-        return;
-      }
-      if (result.paymentIntent?.status === 'succeeded') {
-        const verifyRes = await apiRequest('/payments/stripe/verify', {
-          method: 'POST',
-          body: {
-            orderId: pendingStripe.order.id,
-            paymentIntentId: result.paymentIntent.id
-          }
-        });
-        onSuccess(verifyRes);
-      }
-    } catch (err) {
-      onError(err.message);
-    } finally {
-      setConfirming(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleConfirm} className="border border-black bg-[#F8F9FA] p-5 space-y-4">
-      <h3 className="text-xs font-bold uppercase tracking-wider">
-        Complete Stripe Card Payment ({pendingStripe.order.orderNumber})
-      </h3>
-      <div className="p-3 bg-white border border-[#E5E5E5]">
-        <CardElement options={{ style: { base: { fontSize: '14px', color: '#000000' } } }} />
-      </div>
-      <button type="submit" disabled={!stripe || confirming} className="pb-btn-primary w-full">
-        {confirming ? 'Confirming with Stripe...' : `Confirm Card Payment (₹${pendingStripe.order.grandTotal})`}
-      </button>
-    </form>
-  );
-}
 
 export default function CartCheckoutPage() {
   const location = useLocation();
@@ -79,7 +22,6 @@ export default function CartCheckoutPage() {
   const [error, setError] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [resendState, setResendState] = useState({ busy: false, message: '' });
-  const [pendingStripe, setPendingStripe] = useState(null);
 
   useEffect(() => {
     if (user) {
@@ -166,7 +108,7 @@ export default function CartCheckoutPage() {
 
       const { order, paymentIntent } = initRes;
 
-      if (provider === 'razorpay' && !paymentIntent.sandbox) {
+      if (provider === 'razorpay') {
         if (!window.Razorpay) {
           throw new Error('Razorpay checkout script failed to load');
         }
@@ -211,14 +153,6 @@ export default function CartCheckoutPage() {
           });
           rzp.open();
         });
-      } else if (provider === 'stripe' && !paymentIntent.sandbox) {
-        if (!stripePromise) {
-          throw new Error('Configure VITE_STRIPE_PUBLISHABLE_KEY to complete live Stripe card payments');
-        }
-        setPendingStripe({
-          order,
-          clientSecret: paymentIntent.clientSecret
-        });
       } else if (provider === 'cod') {
         const confirmRes = await apiRequest('/payments/cod/confirm', {
           method: 'POST',
@@ -231,13 +165,6 @@ export default function CartCheckoutPage() {
           await refreshCart();
         }
         setConfirmedOrder(confirmRes);
-      } else if (paymentIntent.sandbox) {
-        const verifyRes = await apiRequest('/payments/sandbox/verify', {
-          method: 'POST',
-          body: { orderId: order.id, paymentMethod: 'upi' }
-        });
-        await refreshCart();
-        setConfirmedOrder(verifyRes);
       } else {
         throw new Error('Unsupported payment verification flow');
       }
@@ -496,16 +423,11 @@ export default function CartCheckoutPage() {
                     <label className="block text-xs font-semibold mb-1">Payment Method</label>
                     <select
                       value={provider}
-                      onChange={(e) => {
-                        setProvider(e.target.value);
-                        setPendingStripe(null);
-                      }}
+                      onChange={(e) => setProvider(e.target.value)}
                       className="pb-input"
                     >
-                      <option value="cod">Cash on Delivery (Pay on Delivery)</option>
                       <option value="razorpay">Razorpay (UPI / Cards / NetBanking)</option>
-                      <option value="stripe">Stripe (Cards / International)</option>
-                      <option value="sandbox">Dev Sandbox Instant Checkout</option>
+                      <option value="cod">Cash on Delivery (Pay on Delivery)</option>
                     </select>
                     {provider === 'cod' && (
                       <p className="text-[11px] text-[#525252] mt-1">
@@ -537,20 +459,6 @@ export default function CartCheckoutPage() {
                   />
                 </div>
               </form>
-
-              {pendingStripe && stripePromise && (
-                <Elements stripe={stripePromise}>
-                  <StripeCardConfirmation
-                    pendingStripe={pendingStripe}
-                    onError={setError}
-                    onSuccess={async (verifyRes) => {
-                      await refreshCart();
-                      setPendingStripe(null);
-                      setConfirmedOrder(verifyRes);
-                    }}
-                  />
-                </Elements>
-              )}
             </div>
 
             <div className="lg:col-span-4">
@@ -580,18 +488,16 @@ export default function CartCheckoutPage() {
                 <button
                   type="submit"
                   form="checkout-form"
-                  disabled={busy || (!directItem && cart.hasStockIssues) || Boolean(pendingStripe)}
+                  disabled={busy || (!directItem && cart.hasStockIssues)}
                   className="w-full pb-btn-primary"
                 >
                   {busy
                     ? provider === 'cod'
                       ? 'Confirming COD Order...'
                       : 'Processing & Verifying Payment...'
-                    : pendingStripe
-                      ? 'Complete Card Form Below'
-                      : provider === 'cod'
-                        ? `Place COD Order (₹${Number(grandTotal).toFixed(2)})`
-                        : `Pay ₹${Number(grandTotal).toFixed(2)}`}
+                    : provider === 'cod'
+                      ? `Place COD Order (₹${Number(grandTotal).toFixed(2)})`
+                      : `Pay ₹${Number(grandTotal).toFixed(2)}`}
                 </button>
               </div>
             </div>

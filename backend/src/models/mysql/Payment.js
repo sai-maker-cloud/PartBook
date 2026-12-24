@@ -20,7 +20,7 @@ export const Payment = sequelize.define(
       field: 'user_id'
     },
     provider: {
-      type: DataTypes.ENUM('razorpay', 'stripe', 'sandbox', 'cod'),
+      type: DataTypes.ENUM('razorpay', 'cod'),
       allowNull: false
     },
     providerOrderId: {
@@ -58,7 +58,7 @@ export const Payment = sequelize.define(
       defaultValue: 'created'
     },
     verifiedVia: {
-      type: DataTypes.ENUM('callback', 'webhook', 'sandbox', 'cod'),
+      type: DataTypes.ENUM('callback', 'webhook', 'cod'),
       allowNull: true,
       field: 'verified_via'
     },

@@ -17,7 +17,7 @@ export const updateCartItemSchema = z
 
 export const initiatePaymentOrderSchema = z
   .object({
-    provider: z.enum(['razorpay', 'stripe', 'sandbox', 'cod']).default('razorpay'),
+    provider: z.enum(['razorpay', 'cod']).default('razorpay'),
     deliveryAddress: z.string().trim().min(8).max(600).optional(),
     recipientName: z.string().trim().max(200).optional(),
     shopName: z.string().trim().max(200).optional(),
@@ -38,16 +38,6 @@ export const verifyRazorpayPaymentSchema = z.object({
   razorpayPaymentId: z.string().min(4),
   razorpaySignature: z.string().min(10),
   paymentMethod: z.string().trim().max(50).optional().default('upi')
-});
-
-export const verifyStripePaymentSchema = z.object({
-  orderId: z.coerce.number().int().positive(),
-  paymentIntentId: z.string().min(4)
-});
-
-export const verifySandboxPaymentSchema = z.object({
-  orderId: z.coerce.number().int().positive(),
-  paymentMethod: z.enum(['upi', 'card', 'netbanking']).optional().default('upi')
 });
 
 export const confirmCodOrderSchema = z

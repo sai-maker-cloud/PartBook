@@ -10,16 +10,16 @@ import { createApp } from './app.js';
 import { verifyEmailTransport } from './services/emailService.js';
 import { verifyMediaStorage } from './services/mediaService.js';
 
-async function ensureCodPaymentEnums() {
+async function ensurePaymentEnums() {
   try {
     await sequelize.query(
-      "ALTER TABLE payments MODIFY COLUMN provider ENUM('razorpay','stripe','sandbox','cod') NOT NULL"
+      "ALTER TABLE payments MODIFY COLUMN provider ENUM('razorpay','cod') NOT NULL"
     );
     await sequelize.query(
-      "ALTER TABLE payments MODIFY COLUMN verified_via ENUM('callback','webhook','sandbox','cod') NULL"
+      "ALTER TABLE payments MODIFY COLUMN verified_via ENUM('callback','webhook','cod') NULL"
     );
   } catch (err) {
-    console.warn('[Partbook] COD payment enum migration check skipped:', err.message);
+    console.warn('[Partbook] Payment enum migration check skipped:', err.message);
   }
 }
 
@@ -43,7 +43,7 @@ async function ensureDefaultCategoryTaxRates() {
 async function startServer() {
   await connectMySQL();
   await sequelize.sync();
-  await ensureCodPaymentEnums();
+  await ensurePaymentEnums();
   await ensureDefaultCategoryTaxRates();
   console.log('[Partbook] MySQL connected & models synchronized.');
 

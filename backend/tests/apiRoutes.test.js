@@ -169,7 +169,7 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
       .post('/api/payments/initiate')
       .set('Authorization', `Bearer ${userToken}`)
       .send({
-        provider: 'sandbox',
+        provider: 'razorpay',
         price: 1,
         grandTotal: 1
       });
@@ -183,6 +183,43 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
       .send({ price: 1 });
 
     expect(adminPriceTamperRes.status).toBe(403);
+  });
+
+  it('rejects removed stripe and sandbox payment routes and providers', async () => {
+    vi.spyOn(User, 'findByPk').mockResolvedValue({
+      id: 7,
+      email: 'customer@gmail.com',
+      isVerified: true,
+      isActive: true,
+      shopAddressEncrypted: 'v1:encrypted'
+    });
+
+    const userToken = signUserAccessToken({
+      id: 7,
+      email: 'customer@gmail.com',
+      isVerified: true
+    });
+
+    for (const badProvider of ['stripe', 'sandbox']) {
+      const initRes = await request(app)
+        .post('/api/payments/initiate')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ provider: badProvider });
+      expect(initRes.status).toBe(400);
+      expect(initRes.body.message).toBe('Validation failed');
+    }
+
+    const sbxVerifyRes = await request(app)
+      .post('/api/payments/sandbox/verify')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ orderId: 1 });
+    expect(sbxVerifyRes.status).toBe(404);
+
+    const stripeVerifyRes = await request(app)
+      .post('/api/payments/stripe/verify')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ orderId: 1, paymentIntentId: 'pi_123' });
+    expect(stripeVerifyRes.status).toBe(404);
   });
 
   it('validates and stores optional chassisNumber cleanly in custom part requests and emails', async () => {

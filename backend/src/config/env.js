@@ -224,10 +224,7 @@ export const env = {
   payments: {
     razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
     razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
-    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
-    stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
-    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
-    allowSandboxPayments: !isProd && process.env.ALLOW_SANDBOX_PAYMENTS !== 'false'
+    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || ''
   },
 
   commerce: {
