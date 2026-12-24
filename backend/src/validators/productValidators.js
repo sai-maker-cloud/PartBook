@@ -12,7 +12,8 @@ export const productQuerySchema = z.object({
   stockStatus: z.enum(['all', 'in_stock', 'low_stock', 'out_of_stock']).optional().default('all'),
   sort: z.enum(['newest', 'price_asc', 'price_desc']).optional().default('newest'),
   page: z.coerce.number().int().min(1).optional().default(1),
-  limit: z.coerce.number().int().min(1).max(60).optional().default(16)
+  limit: z.coerce.number().int().min(1).max(60).optional().default(16),
+  lang: z.string().trim().max(16).optional()
 });
 
 export const technicalSpecSchema = z.object({

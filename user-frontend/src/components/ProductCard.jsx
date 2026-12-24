@@ -30,7 +30,8 @@ export function StockBadge({ stock, threshold = 5 }) {
 export default function ProductCard({ product }) {
   const navigate = useNavigate();
   const { cart, addToCart } = useCart();
-  const { t } = useLanguage();
+  const { t, localizeProduct } = useLanguage();
+  const displayProduct = localizeProduct(product);
   const [adding, setAdding] = useState(false);
   const [buying, setBuying] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
@@ -82,7 +83,7 @@ export default function ProductCard({ product }) {
       <Link to={`/parts/${product._id}`} className="block relative aspect-square bg-[#F8F9FA] overflow-hidden border-b border-[#E5E5E5]">
         <img
           src={primaryImage}
-          alt={product.name}
+          alt={displayProduct.name}
           className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
         />
         <div className="absolute top-2.5 left-2.5">
@@ -100,8 +101,14 @@ export default function ProductCard({ product }) {
             to={`/parts/${product._id}`}
             className="block text-xs sm:text-sm font-semibold text-black leading-snug hover:underline line-clamp-2"
           >
-            {product.name}
+            {displayProduct.name}
           </Link>
+
+          {displayProduct.description && (
+            <p className="text-[11px] text-[#525252] mt-1 line-clamp-2 leading-snug">
+              {displayProduct.description}
+            </p>
+          )}
 
           <p className="text-[10px] sm:text-[11px] text-[#525252] mt-1 truncate">
             {t('common_partNo')}: <span className="font-mono">{product.partNumber || product.oemNumber || product.sku}</span>

@@ -14,6 +14,12 @@ import {
   scoreProductRelevance
 } from '../services/searchService.js';
 import { getCategoryTaxRateMap } from '../services/taxService.js';
+import {
+  applyProductLanguage,
+  ensureProductTranslations,
+  normalizeLanguage,
+  prewarmProductTranslations
+} from '../services/translationService.js';
 import { createProductSchema, updateProductSchema } from '../validators/productValidators.js';
 
 function buildSlug(name, sku) {
@@ -88,9 +94,11 @@ export async function listProducts(req, res, next) {
       stockStatus,
       sort,
       page,
-      limit
+      limit,
+      lang
     } = req.validatedQuery;
 
+    const resolvedLang = normalizeLanguage(lang);
     const baseFilter = { isActive: true };
 
     if (category) baseFilter.category = category;
@@ -165,8 +173,11 @@ export async function listProducts(req, res, next) {
       }
     }
 
+    await ensureProductTranslations(products, resolvedLang);
+
     const items = products.map((p) => {
-      const obj = p.toObject();
+      const rawObj = typeof p.toObject === 'function' ? p.toObject() : { ...p };
+      const obj = applyProductLanguage(rawObj, resolvedLang);
       obj.effectiveTaxRate =
         obj.taxRate !== null && obj.taxRate !== undefined
           ? Number(obj.taxRate)
@@ -208,7 +219,7 @@ export async function autocompleteProducts(req, res, next) {
     };
 
     let candidates = await Product.find(primaryFilter)
-      .select('name partNumber sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
+      .select('name partNumber sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images translations')
       .limit(24);
 
     // Fuzzy typo tolerance fallback (e.g. "brmbo" -> "Brembo", "inova" -> "Innova")
@@ -221,38 +232,46 @@ export async function autocompleteProducts(req, res, next) {
           _id: { $nin: existingIds },
           $or: buildFuzzyOrClauses(fuzzyRegex)
         })
-          .select('name partNumber sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images')
+          .select('name partNumber sku oemNumber brand category description technicalSpecs compatibleVehicles price stock images translations')
           .limit(12);
         candidates = [...candidates, ...fuzzyHits];
       }
     }
 
+    const resolvedLang = normalizeLanguage(req.query.lang);
     const ranked = candidates
       .map((p) => ({ doc: p, score: scoreProductRelevance(p, q) }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 8)
       .map(({ doc: p }) => p);
 
+    await ensureProductTranslations(ranked, resolvedLang);
+
     const querySuggestions = extractQuerySuggestions(candidates, q, 5);
 
     return res.json({
       success: true,
       querySuggestions,
-      suggestions: ranked.map((p) => ({
-        _id: p._id,
-        name: p.name,
-        partNumber: p.partNumber || p.oemNumber || p.sku,
-        sku: p.sku,
-        oemNumber: p.oemNumber,
-        brand: p.brand,
-        category: p.category,
-        price: p.price,
-        stock: p.stock,
-        vehicleSummary: p.compatibleVehicles?.[0]
-          ? `${p.compatibleVehicles[0].make} ${p.compatibleVehicles[0].model}`
-          : '',
-        thumbnail: p.images?.[0]?.url || ''
-      }))
+      suggestions: ranked.map((p) => {
+        const rawObj = typeof p.toObject === 'function' ? p.toObject() : { ...p };
+        const localized = applyProductLanguage(rawObj, resolvedLang);
+        return {
+          _id: p._id,
+          name: localized.name,
+          translations: localized.translations,
+          partNumber: p.partNumber || p.oemNumber || p.sku,
+          sku: p.sku,
+          oemNumber: p.oemNumber,
+          brand: p.brand,
+          category: p.category,
+          price: p.price,
+          stock: p.stock,
+          vehicleSummary: p.compatibleVehicles?.[0]
+            ? `${p.compatibleVehicles[0].make} ${p.compatibleVehicles[0].model}`
+            : '',
+          thumbnail: p.images?.[0]?.url || ''
+        };
+      })
     });
   } catch (err) {
     next(err);
@@ -265,8 +284,12 @@ export async function getProductById(req, res, next) {
     if (!product || !product.isActive) {
       return res.status(404).json({ success: false, message: 'Automobile part not found' });
     }
+    const resolvedLang = normalizeLanguage(req.query.lang);
+    await ensureProductTranslations([product], resolvedLang);
+
     const taxRateMap = await getCategoryTaxRateMap();
-    const obj = product.toObject();
+    const rawObj = typeof product.toObject === 'function' ? product.toObject() : { ...product };
+    const obj = applyProductLanguage(rawObj, resolvedLang);
     obj.effectiveTaxRate =
       obj.taxRate !== null && obj.taxRate !== undefined
         ? Number(obj.taxRate)
@@ -390,6 +413,10 @@ export async function adminCreateProduct(req, res, next) {
       req
     });
 
+    if (process.env.NODE_ENV !== 'test') {
+      void prewarmProductTranslations(product).catch(() => {});
+    }
+
     return res.status(201).json({ success: true, product });
   } catch (err) {
     next(err);
@@ -467,6 +494,13 @@ export async function adminUpdateProduct(req, res, next) {
     existing.updatedByAdminId = Number(req.admin.id);
 
     await existing.save();
+
+    if (
+      process.env.NODE_ENV !== 'test' &&
+      (data.name !== undefined || data.description !== undefined || data.technicalSpecs !== undefined)
+    ) {
+      void prewarmProductTranslations(existing).catch(() => {});
+    }
 
     if (data.stock !== undefined && data.stock !== previousStock) {
       await StockHistory.create({

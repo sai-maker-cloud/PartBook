@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, SlidersHorizontal } from 'lucide-react';
 import { apiRequest } from '../api/client';
@@ -33,13 +33,18 @@ export default function StorefrontPage() {
   }));
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({ categories: [], brands: [], vehicleMakes: [] });
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const prevLangRef = useRef(language);
 
   const fetchProducts = useCallback(async () => {
-    setLoading(true);
+    const langOnlyChanged = prevLangRef.current !== language;
+    prevLangRef.current = language;
+    if (!langOnlyChanged) {
+      setLoading(true);
+    }
     try {
       const params = new URLSearchParams();
       Object.entries(filters).forEach(([k, v]) => {
@@ -47,16 +52,21 @@ export default function StorefrontPage() {
           params.set(k, String(v));
         }
       });
+      if (language && language !== 'en') {
+        params.set('lang', language);
+      }
       const res = await apiRequest(`/products?${params.toString()}`);
       setProducts(res.items || []);
       setFacets(res.facets || { categories: [], brands: [], vehicleMakes: [] });
       setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
     } catch {
-      setProducts([]);
+      if (!langOnlyChanged) {
+        setProducts([]);
+      }
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, language]);
 
   useEffect(() => {
     fetchProducts();

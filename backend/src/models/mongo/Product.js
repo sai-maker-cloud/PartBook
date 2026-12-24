@@ -29,6 +29,25 @@ const vehicleCompatibilitySchema = new mongoose.Schema(
   { _id: false }
 );
 
+const localizedTechnicalSpecSchema = new mongoose.Schema(
+  {
+    key: { type: String, trim: true, default: '' },
+    value: { type: String, trim: true, default: '' }
+  },
+  { _id: false }
+);
+
+const localizedProductFieldsSchema = new mongoose.Schema(
+  {
+    name: { type: String, trim: true, default: '' },
+    description: { type: String, trim: true, default: '' },
+    technicalSpecs: { type: [localizedTechnicalSpecSchema], default: [] },
+    sourceHash: { type: String, default: '' },
+    updatedAt: { type: Date, default: null }
+  },
+  { _id: false }
+);
+
 const productSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, index: true },
@@ -47,6 +66,13 @@ const productSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true, index: true },
     technicalSpecs: { type: [technicalSpecSchema], default: [] },
     compatibleVehicles: { type: [vehicleCompatibilitySchema], default: [] },
+    translations: {
+      type: {
+        hi: { type: localizedProductFieldsSchema, default: undefined },
+        mr: { type: localizedProductFieldsSchema, default: undefined }
+      },
+      default: () => ({})
+    },
     createdByAdminId: { type: Number, default: null },
     updatedByAdminId: { type: Number, default: null }
   },

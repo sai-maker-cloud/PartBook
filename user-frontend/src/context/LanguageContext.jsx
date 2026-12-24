@@ -72,6 +72,24 @@ export function LanguageProvider({ children }) {
     [language]
   );
 
+  const localizeProduct = useCallback(
+    (product) => {
+      if (!product) return product;
+      const tr = product.translations?.[language];
+      if (!tr) return product;
+      return {
+        ...product,
+        name: tr.name || product.name,
+        description: tr.description || product.description,
+        technicalSpecs:
+          Array.isArray(tr.technicalSpecs) && tr.technicalSpecs.length > 0
+            ? tr.technicalSpecs
+            : product.technicalSpecs
+      };
+    },
+    [language]
+  );
+
   return (
     <LanguageContext.Provider
       value={{
@@ -80,7 +98,8 @@ export function LanguageProvider({ children }) {
         languages: SUPPORTED_LANGUAGES,
         t,
         tCategory,
-        tStatus
+        tStatus,
+        localizeProduct
       }}
     >
       {children}

@@ -75,7 +75,7 @@ export default function Header({
   const navigate = useNavigate();
   const { user, openAuthModal, logout } = useAuth();
   const { itemCount } = useCart();
-  const { language, setLanguage, languages, t, tCategory } = useLanguage();
+  const { language, setLanguage, languages, t, tCategory, localizeProduct } = useLanguage();
 
   const [inputVal, setInputVal] = useState(searchQuery || '');
   const [querySuggestions, setQuerySuggestions] = useState([]);
@@ -125,9 +125,14 @@ export default function Header({
 
     const timer = setTimeout(async () => {
       try {
-        const res = await apiRequest(`/products/autocomplete?q=${encodeURIComponent(trimmed)}`, {
-          signal: controller.signal
-        });
+        const langParam =
+          language && language !== 'en' ? `&lang=${encodeURIComponent(language)}` : '';
+        const res = await apiRequest(
+          `/products/autocomplete?q=${encodeURIComponent(trimmed)}${langParam}`,
+          {
+            signal: controller.signal
+          }
+        );
         setQuerySuggestions(res.querySuggestions || []);
         setSuggestions(res.suggestions || []);
         setActiveIndex(-1);
@@ -147,7 +152,7 @@ export default function Header({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [inputVal]);
+  }, [inputVal, language]);
 
   const flatDropdownItems = useMemo(() => {
     const qItems = querySuggestions.map((qs) => ({ kind: 'query', ...qs }));
@@ -299,6 +304,7 @@ export default function Header({
                   {suggestions.map((item, pIdx) => {
                     const globalIdx = querySuggestions.length + pIdx;
                     const isActive = activeIndex === globalIdx;
+                    const localizedItem = localizeProduct(item);
                     return (
                       <button
                         key={item._id}
@@ -323,7 +329,7 @@ export default function Header({
                           />
                           <div className="min-w-0">
                             <p className="text-xs sm:text-sm font-medium text-black truncate">
-                              <HighlightMatch text={item.name} query={trimmedInput} />
+                              <HighlightMatch text={localizedItem.name} query={trimmedInput} />
                             </p>
                             <p className="text-[11px] sm:text-xs text-[#525252] truncate">
                               <HighlightMatch text={item.brand} query={trimmedInput} /> &bull; {t('common_partNo')}:{' '}

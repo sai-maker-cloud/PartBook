@@ -1,8 +1,13 @@
 import { CartItem } from '../models/mysql/index.js';
 import { Product } from '../models/mongo/Product.js';
 import { calculateOrderTotals, getCategoryTaxRateMap } from '../services/taxService.js';
+import {
+  applyProductLanguage,
+  ensureProductTranslations,
+  normalizeLanguage
+} from '../services/translationService.js';
 
-async function buildHydratedCart(userId) {
+async function buildHydratedCart(userId, rawLang = 'en') {
   const rows = await CartItem.findAll({
     where: { userId },
     order: [['createdAt', 'ASC']]
@@ -45,6 +50,12 @@ async function buildHydratedCart(userId) {
     taxRateMap
   );
 
+  const resolvedLang = normalizeLanguage(rawLang);
+  await ensureProductTranslations(
+    validPairs.map((pair) => pair.product),
+    resolvedLang
+  );
+
   let hasStockIssues = false;
   const items = validPairs.map(({ row, product }, idx) => {
     const calc = totals.items[idx];
@@ -52,12 +63,16 @@ async function buildHydratedCart(userId) {
     const exceedsStock = row.quantity > stockAvailable || stockAvailable <= 0;
     if (exceedsStock) hasStockIssues = true;
 
+    const rawObj = typeof product.toObject === 'function' ? product.toObject() : { ...product };
+    const localized = applyProductLanguage(rawObj, resolvedLang);
+
     return {
       cartItemId: Number(row.id),
       productId: String(product._id),
       partNumber: product.partNumber || product.oemNumber || product.sku,
       sku: product.sku,
-      partName: product.name,
+      partName: localized.name,
+      partTranslations: localized.translations,
       brand: product.brand,
       category: product.category,
       oemNumber: product.oemNumber,
@@ -85,7 +100,7 @@ async function buildHydratedCart(userId) {
 
 export async function getCart(req, res, next) {
   try {
-    const cart = await buildHydratedCart(req.user.id);
+    const cart = await buildHydratedCart(req.user.id, req.query.lang);
     return res.json({ success: true, cart });
   } catch (err) {
     next(err);
@@ -127,7 +142,7 @@ export async function addToCart(req, res, next) {
       });
     }
 
-    const cart = await buildHydratedCart(req.user.id);
+    const cart = await buildHydratedCart(req.user.id, req.query.lang);
     return res.json({ success: true, message: 'Added to cart', cart });
   } catch (err) {
     next(err);
@@ -149,7 +164,7 @@ export async function updateCartItem(req, res, next) {
 
     if (quantity <= 0) {
       await existing.destroy();
-      const cart = await buildHydratedCart(req.user.id);
+      const cart = await buildHydratedCart(req.user.id, req.query.lang);
       return res.json({ success: true, message: 'Item removed from cart', cart });
     }
 
@@ -166,7 +181,7 @@ export async function updateCartItem(req, res, next) {
     }
 
     await existing.update({ quantity });
-    const cart = await buildHydratedCart(req.user.id);
+    const cart = await buildHydratedCart(req.user.id, req.query.lang);
     return res.json({ success: true, message: 'Cart updated', cart });
   } catch (err) {
     next(err);
@@ -178,7 +193,7 @@ export async function removeCartItem(req, res, next) {
     await CartItem.destroy({
       where: { userId: req.user.id, productMongoId: req.params.productId }
     });
-    const cart = await buildHydratedCart(req.user.id);
+    const cart = await buildHydratedCart(req.user.id, req.query.lang);
     return res.json({ success: true, message: 'Item removed', cart });
   } catch (err) {
     next(err);

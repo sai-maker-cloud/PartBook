@@ -13,7 +13,7 @@ export default function CartCheckoutPage() {
 
   const { user, openAuthModal } = useAuth();
   const { cart, updateItemQuantity, removeItem, refreshCart } = useCart();
-  const { t } = useLanguage();
+  const { language, t, localizeProduct } = useLanguage();
 
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -35,6 +35,7 @@ export default function CartCheckoutPage() {
     }
   }, [user]);
 
+  const localizedDirectProduct = directItem ? localizeProduct(directItem.product) : null;
   const displayItems = directItem
     ? [
       {
@@ -42,7 +43,8 @@ export default function CartCheckoutPage() {
         partNumber:
           directItem.product.partNumber || directItem.product.oemNumber || directItem.product.sku,
         sku: directItem.product.sku,
-        partName: directItem.product.name,
+        partName: localizedDirectProduct.name,
+        partTranslations: directItem.product.translations,
         brand: directItem.product.brand,
         image: directItem.product.images?.[0]?.url || '',
         quantity: directItem.quantity,
@@ -303,7 +305,10 @@ export default function CartCheckoutPage() {
                   {t('checkout_orderItems', { count: displayItems.length })}
                 </div>
                 <div className="divide-y divide-[#E5E5E5]">
-                  {displayItems.map((item) => (
+                  {displayItems.map((item) => {
+                    const displayPartName =
+                      item.partTranslations?.[language]?.name || item.partName;
+                    return (
                     <div key={item.productId} className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <img
@@ -311,7 +316,7 @@ export default function CartCheckoutPage() {
                             item.image ||
                             'https://placehold.co/120x120/F8F9FA/1A1A1A?text=PARTBOOK'
                           }
-                          alt={item.partName}
+                          alt={displayPartName}
                           className="w-16 h-16 object-cover border border-[#E5E5E5] bg-[#F8F9FA] shrink-0"
                         />
                         <div className="flex-1 min-w-0">
@@ -319,7 +324,7 @@ export default function CartCheckoutPage() {
                             to={`/parts/${item.productId}`}
                             className="text-sm font-semibold hover:underline block truncate"
                           >
-                            {item.partName}
+                            {displayPartName}
                           </Link>
                           <p className="text-xs text-[#525252]">
                             {t('common_partNo')}: {item.partNumber || item.oemNumber || item.sku} &bull; {t('common_unit')}: &#8377;
@@ -375,7 +380,8 @@ export default function CartCheckoutPage() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

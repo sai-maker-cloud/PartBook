@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiRequest } from '../api/client';
 import { useAuth } from './AuthContext';
+import { useLanguage } from './LanguageContext';
 
 const CartContext = createContext(null);
 
@@ -15,8 +16,11 @@ const EMPTY_CART = {
 
 export function CartProvider({ children }) {
   const { user, openAuthModal } = useAuth();
+  const { language } = useLanguage();
   const [cart, setCart] = useState(EMPTY_CART);
   const [cartLoading, setCartLoading] = useState(false);
+
+  const langQuery = language && language !== 'en' ? `?lang=${encodeURIComponent(language)}` : '';
 
   const refreshCart = useCallback(async () => {
     if (!user) {
@@ -25,14 +29,14 @@ export function CartProvider({ children }) {
     }
     setCartLoading(true);
     try {
-      const res = await apiRequest('/cart');
+      const res = await apiRequest(`/cart${langQuery}`);
       setCart(res.cart || EMPTY_CART);
     } catch {
       setCart(EMPTY_CART);
     } finally {
       setCartLoading(false);
     }
-  }, [user]);
+  }, [user, langQuery]);
 
   useEffect(() => {
     refreshCart();
@@ -43,7 +47,7 @@ export function CartProvider({ children }) {
       openAuthModal('login');
       return { ok: false, authRequired: true };
     }
-    const res = await apiRequest('/cart/items', {
+    const res = await apiRequest(`/cart/items${langQuery}`, {
       method: 'POST',
       body: { productId, quantity }
     });
@@ -52,7 +56,7 @@ export function CartProvider({ children }) {
   };
 
   const updateItemQuantity = async (productId, quantity) => {
-    const res = await apiRequest(`/cart/items/${productId}`, {
+    const res = await apiRequest(`/cart/items/${productId}${langQuery}`, {
       method: 'PUT',
       body: { quantity }
     });
@@ -61,7 +65,7 @@ export function CartProvider({ children }) {
   };
 
   const removeItem = async (productId) => {
-    const res = await apiRequest(`/cart/items/${productId}`, { method: 'DELETE' });
+    const res = await apiRequest(`/cart/items/${productId}${langQuery}`, { method: 'DELETE' });
     setCart(res.cart);
     return res.cart;
   };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Shield, ShoppingBag, Zap } from 'lucide-react';
 import { apiRequest } from '../api/client';
@@ -13,7 +13,8 @@ export default function ProductDetailPage() {
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
   const { cart, addToCart, updateItemQuantity } = useCart();
-  const { t, tCategory } = useLanguage();
+  const { language, t, tCategory, localizeProduct } = useLanguage();
+  const prevIdRef = useRef(null);
 
   const [product, setProduct] = useState(null);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -25,21 +26,40 @@ export default function ProductDetailPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
+    const isNewProduct = prevIdRef.current !== id;
+    prevIdRef.current = id;
+    let cancelled = false;
+
     async function load() {
-      setLoading(true);
+      if (isNewProduct) {
+        setLoading(true);
+      }
       try {
-        const res = await apiRequest(`/products/${id}`);
+        const query = language && language !== 'en' ? `?lang=${encodeURIComponent(language)}` : '';
+        const res = await apiRequest(`/products/${id}${query}`);
+        if (cancelled) return;
         setProduct(res.product);
-        setActiveImageIdx(0);
-        setQuantity(1);
+        if (isNewProduct) {
+          setActiveImageIdx(0);
+          setQuantity(1);
+        }
       } catch (err) {
-        setErrorMsg(err.message);
+        if (!cancelled && isNewProduct) {
+          setErrorMsg(err.message);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
     load();
-  }, [id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, language]);
+
+  const displayProduct = localizeProduct(product);
 
   const handleAddToCart = async () => {
     setErrorMsg('');
@@ -110,7 +130,7 @@ export default function ProductDetailPage() {
                     product.images?.[activeImageIdx]?.url ||
                     'https://placehold.co/800x800/F8F9FA/1A1A1A?text=PARTBOOK'
                   }
-                  alt={product.name}
+                  alt={displayProduct.name}
                   className="w-full h-full object-cover"
                 />
               </div>
@@ -143,7 +163,7 @@ export default function ProductDetailPage() {
                   <StockBadge stock={product.stock} threshold={product.lowStockThreshold || 5} />
                 </div>
 
-                <h1 className="text-2xl font-bold text-black leading-tight">{product.name}</h1>
+                <h1 className="text-2xl font-bold text-black leading-tight">{displayProduct.name}</h1>
 
                 <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-[#525252]">
                   <span>
@@ -167,7 +187,7 @@ export default function ProductDetailPage() {
                 </div>
               </div>
 
-              <p className="text-sm text-[#1A1A1A] leading-relaxed">{product.description}</p>
+              <p className="text-sm text-[#1A1A1A] leading-relaxed">{displayProduct.description}</p>
 
               {/* Quantity & Action Buttons */}
               <div className="p-4 border border-[#E5E5E5] bg-[#F8F9FA] space-y-3">
@@ -257,7 +277,7 @@ export default function ProductDetailPage() {
                         <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold whitespace-nowrap">{t('detail_gstRate')}</th>
                         <td className="p-2.5">{product.effectiveTaxRate ?? 18}%</td>
                       </tr>
-                      {(product.technicalSpecs || []).map((spec, idx) => (
+                      {(displayProduct.technicalSpecs || []).map((spec, idx) => (
                         <tr key={idx} className="border-b border-[#E5E5E5] last:border-b-0">
                           <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold">{spec.key}</th>
                           <td className="p-2.5">{spec.value}</td>
