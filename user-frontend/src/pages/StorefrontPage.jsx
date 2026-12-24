@@ -5,6 +5,7 @@ import { apiRequest } from '../api/client';
 import FilterSidebar from '../components/FilterSidebar';
 import Header from '../components/Header';
 import ProductCard from '../components/ProductCard';
+import { useLanguage } from '../context/LanguageContext';
 
 const INITIAL_FILTERS = {
   q: '',
@@ -32,6 +33,7 @@ export default function StorefrontPage() {
   }));
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({ categories: [], brands: [], vehicleMakes: [] });
+  const { t } = useLanguage();
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -87,17 +89,17 @@ export default function StorefrontPage() {
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#525252]">
-              Verified Auto Parts Marketplace
+              {t('store_badge')}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-black mt-1">
-              OEM &amp; Aftermarket Components for Garages and Owners
+              {t('store_heroTitle')}
             </h1>
             <p className="text-xs sm:text-sm text-[#525252] mt-1">
-              Real-time stock guarantees, GST-compliant PDF invoices, and vehicle-verified technical metadata.
+              {t('store_heroSubtitle')}
             </p>
           </div>
           <Link to="/request-part" className="pb-btn-secondary text-xs gap-2 shrink-0 self-start md:self-auto">
-            <span>Can&apos;t find a part? Request Custom Sourcing</span>
+            <span>{t('store_cantFindCta')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -122,24 +124,23 @@ export default function StorefrontPage() {
                 onClick={() => setMobileFilterOpen((o) => !o)}
                 className="lg:hidden pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" /> Filters
+                <SlidersHorizontal className="w-3.5 h-3.5" /> {t('store_filters')}
               </button>
               <p className="text-xs text-[#525252]">
-                Showing <strong className="text-black">{products.length}</strong> of{' '}
-                <strong className="text-black">{pagination.total}</strong> parts
+                {t('store_showingOf', { shown: products.length, total: pagination.total })}
               </p>
             </div>
 
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-[#525252]">Sort by:</span>
+              <span className="text-[#525252]">{t('store_sortBy')}</span>
               <select
                 value={filters.sort}
                 onChange={(e) => handleFilterChange({ ...filters, sort: e.target.value, page: 1 })}
                 className="border border-[#E5E5E5] bg-white px-2.5 py-1.5 text-xs focus:border-black focus:outline-none"
               >
-                <option value="newest">Newest Arrivals</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
+                <option value="newest">{t('store_sortNewest')}</option>
+                <option value="price_asc">{t('store_sortPriceAsc')}</option>
+                <option value="price_desc">{t('store_sortPriceDesc')}</option>
               </select>
             </div>
           </div>
@@ -153,9 +154,9 @@ export default function StorefrontPage() {
             </div>
           ) : products.length === 0 ? (
             <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-8 sm:p-12 text-center">
-              <h2 className="text-base font-bold text-black">No matching automobile parts found</h2>
+              <h2 className="text-base font-bold text-black">{t('store_noPartsTitle')}</h2>
               <p className="text-xs text-[#525252] mt-1 mb-5">
-                Adjust your search filters or request our sourcing team to list this part.
+                {t('store_noPartsDesc')}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -163,10 +164,10 @@ export default function StorefrontPage() {
                   onClick={() => handleFilterChange(INITIAL_FILTERS)}
                   className="pb-btn-secondary text-xs"
                 >
-                  Clear All Filters
+                  {t('store_clearAllFilters')}
                 </button>
                 <Link to="/request-part" className="pb-btn-primary text-xs">
-                  Request Unavailable Part
+                  {t('footer_requestUnavailable')}
                 </Link>
               </div>
             </div>
@@ -186,10 +187,10 @@ export default function StorefrontPage() {
                     onClick={() => handleFilterChange({ ...filters, page: pagination.page - 1 })}
                     className="pb-btn-secondary py-1.5 px-3 text-xs"
                   >
-                    Previous
+                    {t('store_previous')}
                   </button>
                   <span className="text-xs px-3">
-                    Page {pagination.page} of {pagination.totalPages}
+                    {t('store_pageOf', { page: pagination.page, total: pagination.totalPages })}
                   </span>
                   <button
                     type="button"
@@ -197,7 +198,7 @@ export default function StorefrontPage() {
                     onClick={() => handleFilterChange({ ...filters, page: pagination.page + 1 })}
                     className="pb-btn-secondary py-1.5 px-3 text-xs"
                   >
-                    Next
+                    {t('store_next')}
                   </button>
                 </div>
               )}

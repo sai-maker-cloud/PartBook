@@ -4,9 +4,11 @@ import { Upload, Wrench } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import Header from '../components/Header';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function RequestPartPage() {
   const { user, openAuthModal } = useAuth();
+  const { t, tStatus } = useLanguage();
   const [form, setForm] = useState({
     partName: '',
     vehicleMake: '',
@@ -84,9 +86,9 @@ export default function RequestPartPage() {
           <div className="flex items-center gap-2.5 border-b border-[#E5E5E5] pb-4 mb-5">
             <Wrench className="w-5 h-5" />
             <div>
-              <h1 className="text-lg font-bold">Request an Unavailable Part</h1>
+              <h1 className="text-lg font-bold">{t('req_title')}</h1>
               <p className="text-xs text-[#525252]">
-                Submit missing OEM or specialized parts. Our team receives an instant email alert and notifies your Gmail once sourced.
+                {t('req_subtitle')}
               </p>
             </div>
           </div>
@@ -96,20 +98,20 @@ export default function RequestPartPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold mb-1">Part Name *</label>
+              <label className="block text-xs font-semibold mb-1">{t('req_partName')}</label>
               <input
                 type="text"
                 required
                 value={form.partName}
                 onChange={(e) => setForm({ ...form, partName: e.target.value })}
                 className="pb-input"
-                placeholder="e.g. ABS Wheel Speed Sensor Front Right"
+                placeholder={t('req_partPlaceholder')}
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold mb-1">Vehicle Make *</label>
+                <label className="block text-xs font-semibold mb-1">{t('req_make')}</label>
                 <input
                   type="text"
                   required
@@ -120,7 +122,7 @@ export default function RequestPartPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Vehicle Model *</label>
+                <label className="block text-xs font-semibold mb-1">{t('req_model')}</label>
                 <input
                   type="text"
                   required
@@ -131,7 +133,7 @@ export default function RequestPartPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Model Year *</label>
+                <label className="block text-xs font-semibold mb-1">{t('req_year')}</label>
                 <input
                   type="text"
                   required
@@ -145,7 +147,7 @@ export default function RequestPartPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold mb-1">Chassis Number (Optional)</label>
+                <label className="block text-xs font-semibold mb-1">{t('req_chassis')}</label>
                 <input
                   type="text"
                   maxLength={60}
@@ -156,7 +158,7 @@ export default function RequestPartPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Required Quantity *</label>
+                <label className="block text-xs font-semibold mb-1">{t('req_qty')}</label>
                 <input
                   type="number"
                   min={1}
@@ -169,24 +171,24 @@ export default function RequestPartPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1">Detailed Description *</label>
+              <label className="block text-xs font-semibold mb-1">{t('req_desc')}</label>
               <textarea
                 rows={3}
                 required
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 className="pb-input"
-                placeholder="Include part markings, OEM code if known, connector pins, engine variant, or urgency..."
+                placeholder={t('req_descPlaceholder')}
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold mb-1">
-                Reference Photo (Optional)
+                {t('req_refPhoto')}
               </label>
               <label className="flex items-center justify-center gap-2 border border-dashed border-[#A3A3A3] p-4 bg-[#F8F9FA] cursor-pointer hover:border-black text-xs">
                 <Upload className="w-4 h-4" />
-                <span>{imageFile ? imageFile.name : 'Click to attach part photo (JPEG, PNG, WEBP)'}</span>
+                <span>{imageFile ? imageFile.name : t('req_attachPhoto')}</span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -197,21 +199,21 @@ export default function RequestPartPage() {
             </div>
 
             <button type="submit" disabled={busy} className="pb-btn-primary w-full">
-              {busy ? 'Submitting Request...' : user ? 'Submit Part Sourcing Request' : 'Sign In to Submit Request'}
+              {busy ? t('req_submitting') : user ? t('req_submitAuth') : t('req_submitGuest')}
             </button>
           </form>
         </div>
 
         {/* User's Submitted Requests */}
         <div className="lg:col-span-5 space-y-4">
-          <h2 className="text-sm font-bold uppercase tracking-wider">Your Part Requests</h2>
+          <h2 className="text-sm font-bold uppercase tracking-wider">{t('req_yourRequests')}</h2>
           {!user ? (
             <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-6 text-xs text-[#525252]">
-              Sign in to view your custom sourcing request history.
+              {t('req_signInHistory')}
             </div>
           ) : requests.length === 0 ? (
             <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-6 text-xs text-[#525252]">
-              No unavailable part requests submitted yet.
+              {t('req_emptyHistory')}
             </div>
           ) : (
             <div className="space-y-3">
@@ -220,7 +222,7 @@ export default function RequestPartPage() {
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-semibold">{req.requestNumber}</span>
                     <span className="px-2 py-0.5 border border-black font-semibold uppercase text-[10px]">
-                      {req.status}
+                      {tStatus(req.status)}
                     </span>
                   </div>
                   <p className="text-sm font-bold">{req.partName}</p>
@@ -229,14 +231,14 @@ export default function RequestPartPage() {
                     {req.chassisNumber ? (
                       <>
                         {' '}
-                        &bull; Chassis: <span className="font-mono">{req.chassisNumber}</span>
+                        &bull; {t('dash_chassis')} <span className="font-mono">{req.chassisNumber}</span>
                       </>
                     ) : null}{' '}
-                    &bull; Qty: {req.requiredQuantity}
+                    &bull; {t('common_qty')}: {req.requiredQuantity}
                   </p>
                   {req.adminNotes && (
                     <p className="p-2 bg-[#F8F9FA] border border-[#E5E5E5] text-[#1A1A1A]">
-                      Admin Note: {req.adminNotes}
+                      {t('req_adminNote')} {req.adminNotes}
                     </p>
                   )}
                   {req.linkedProductId && (
@@ -244,7 +246,7 @@ export default function RequestPartPage() {
                       to={`/parts/${req.linkedProductId._id || req.linkedProductId}`}
                       className="inline-block underline font-semibold text-black"
                     >
-                      View Listed Part &rarr;
+                      {t('req_viewListed')}
                     </Link>
                   )}
                 </div>

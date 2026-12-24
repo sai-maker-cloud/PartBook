@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Car,
   ChevronDown,
+  Globe,
   LogOut,
   Package,
   Search,
@@ -15,6 +16,7 @@ import {
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 
 const CATEGORIES = [
   'All Parts',
@@ -73,6 +75,7 @@ export default function Header({
   const navigate = useNavigate();
   const { user, openAuthModal, logout } = useAuth();
   const { itemCount } = useCart();
+  const { language, setLanguage, languages, t, tCategory } = useLanguage();
 
   const [inputVal, setInputVal] = useState(searchQuery || '');
   const [querySuggestions, setQuerySuggestions] = useState([]);
@@ -81,9 +84,12 @@ export default function Header({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [vehicleOpen, setVehicleOpen] = useState(false);
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
+  const langMenuRef = useRef(null);
+  const activeLang = languages.find((l) => l.code === language) || languages[0];
 
   useEffect(() => {
     setInputVal(searchQuery || '');
@@ -95,6 +101,9 @@ export default function Header({
       const insideMobile = mobileSearchRef.current?.contains(e.target);
       if (!insideDesktop && !insideMobile) {
         setShowSuggestions(false);
+      }
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
+        setLangMenuOpen(false);
       }
     }
     document.addEventListener('mousedown', handleOutside);
@@ -205,15 +214,15 @@ export default function Header({
             setInputVal(e.target.value);
             setShowSuggestions(true);
           }}
-          placeholder="Search Part, Brand, Part Number, or Car..."
-          aria-label="Search automobile parts"
+          placeholder={t('header_searchPlaceholder')}
+          aria-label={t('header_searchAria')}
           aria-expanded={dropdownVisible}
           className="w-full h-10 pl-3.5 pr-9 text-base sm:text-sm border border-[#E5E5E5] focus:border-black focus:outline-none bg-[#F8F9FA] focus:bg-white"
         />
         {inputVal.length > 0 && (
           <button
             type="button"
-            aria-label="Clear search"
+            aria-label={t('header_clearSearch')}
             onClick={() => executeSearch('')}
             className="absolute right-12 top-0 h-10 px-2 flex items-center text-[#525252] hover:text-black"
           >
@@ -222,7 +231,7 @@ export default function Header({
         )}
         <button
           type="submit"
-          aria-label="Search parts"
+          aria-label={t('header_searchAria')}
           className="h-10 px-3.5 sm:px-4 bg-black text-white flex items-center justify-center hover:bg-[#1A1A1A] shrink-0"
         >
           <Search className="w-4 h-4" />
@@ -233,19 +242,19 @@ export default function Header({
         <div className="absolute left-0 right-0 top-11 bg-white border border-black shadow-xl z-50 max-h-[70vh] overflow-y-auto">
           {searchLoading && suggestions.length === 0 && querySuggestions.length === 0 ? (
             <div className="px-4 py-3 text-xs text-[#525252]">
-              Searching matching parts for &ldquo;{trimmedInput}&rdquo;...
+              {t('header_searchingParts', { query: trimmedInput })}
             </div>
           ) : flatDropdownItems.length === 0 ? (
             <div className="p-4 text-xs space-y-2">
               <p className="font-medium text-black">
-                No matching automobile parts found for &ldquo;{trimmedInput}&rdquo;.
+                {t('header_noSearchMatch', { query: trimmedInput })}
               </p>
               <Link
                 to="/request-part"
                 onClick={() => setShowSuggestions(false)}
                 className="inline-flex items-center gap-1 underline font-semibold text-black"
               >
-                Request this unavailable part <ArrowUpRight className="w-3.5 h-3.5" />
+                {t('header_requestUnavailableLink')} <ArrowUpRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           ) : (
@@ -253,7 +262,7 @@ export default function Header({
               {querySuggestions.length > 0 && (
                 <div className="border-b border-[#E5E5E5]">
                   <div className="px-3.5 py-1.5 bg-[#F8F9FA] text-[10px] font-bold uppercase tracking-wider text-[#525252]">
-                    Related Searches
+                    {t('header_relatedSearches')}
                   </div>
                   {querySuggestions.map((qs, idx) => {
                     const isActive = activeIndex === idx;
@@ -285,7 +294,7 @@ export default function Header({
               {suggestions.length > 0 && (
                 <div>
                   <div className="px-3.5 py-1.5 bg-[#F8F9FA] text-[10px] font-bold uppercase tracking-wider text-[#525252] border-b border-[#E5E5E5]">
-                    Matching Parts
+                    {t('header_matchingParts')}
                   </div>
                   {suggestions.map((item, pIdx) => {
                     const globalIdx = querySuggestions.length + pIdx;
@@ -317,7 +326,7 @@ export default function Header({
                               <HighlightMatch text={item.name} query={trimmedInput} />
                             </p>
                             <p className="text-[11px] sm:text-xs text-[#525252] truncate">
-                              <HighlightMatch text={item.brand} query={trimmedInput} /> &bull; Part No:{' '}
+                              <HighlightMatch text={item.brand} query={trimmedInput} /> &bull; {t('common_partNo')}:{' '}
                               <HighlightMatch
                                 text={item.partNumber || item.oemNumber || item.sku}
                                 query={trimmedInput}
@@ -330,7 +339,7 @@ export default function Header({
                             &#8377;{Number(item.price).toFixed(0)}
                           </p>
                           <p className="text-[10px] sm:text-[11px] text-[#525252]">
-                            {item.stock > 0 ? `${item.stock} left` : 'Out'}
+                            {item.stock > 0 ? t('common_left', { count: item.stock }) : t('header_out')}
                           </p>
                         </div>
                       </button>
@@ -344,7 +353,7 @@ export default function Header({
                 onClick={() => executeSearch(trimmedInput)}
                 className="w-full px-3.5 py-2.5 bg-[#F8F9FA] hover:bg-black hover:text-white text-xs font-semibold text-left border-t border-black flex items-center justify-between transition-colors"
               >
-                <span className="truncate">See all results for &ldquo;{trimmedInput}&rdquo;</span>
+                <span className="truncate">{t('header_seeAllResults', { query: trimmedInput })}</span>
                 <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             </>
@@ -367,7 +376,7 @@ export default function Header({
               PARTBOOK
             </span>
             <span className="hidden sm:block text-[10px] uppercase tracking-[0.18em] text-[#525252]">
-              OEM &amp; Garage Supply
+              {t('header_tagline')}
             </span>
           </div>
         </Link>
@@ -377,11 +386,58 @@ export default function Header({
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Language Switcher */}
+          <div ref={langMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setLangMenuOpen((o) => !o)}
+              aria-label={t('common_language')}
+              aria-expanded={langMenuOpen}
+              title={t('common_language')}
+              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black bg-white"
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">{activeLang.shortLabel}</span>
+              <span className="hidden sm:inline">{activeLang.nativeLabel}</span>
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            {langMenuOpen && (
+              <div className="absolute right-0 top-11 w-44 bg-white border border-black shadow-lg z-50">
+                <div className="px-3 py-1.5 bg-[#F8F9FA] border-b border-[#E5E5E5] text-[10px] font-bold uppercase tracking-wider text-[#525252]">
+                  {t('common_language')}
+                </div>
+                {languages.map((lang) => {
+                  const selected = language === lang.code;
+                  return (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      onClick={() => {
+                        setLanguage(lang.code);
+                        setLangMenuOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between border-b border-[#E5E5E5] last:border-b-0 ${
+                        selected
+                          ? 'bg-black text-white font-semibold'
+                          : 'bg-white text-black hover:bg-[#F8F9FA]'
+                      }`}
+                    >
+                      <span>{lang.nativeLabel}</span>
+                      <span className={`text-[10px] uppercase ${selected ? 'text-[#E5E5E5]' : 'text-[#525252]'}`}>
+                        {lang.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {onVehicleFilterChange && (
             <button
               type="button"
               onClick={() => setVehicleOpen((v) => !v)}
-              title="Vehicle Compatibility"
+              title={t('header_vehicleTitle')}
               className={`inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border text-xs font-medium transition-colors ${
                 vehicleOpen || vehicleFilter?.make
                   ? 'border-black bg-[#F8F9FA]'
@@ -392,18 +448,18 @@ export default function Header({
               <span className="hidden lg:inline">
                 {vehicleFilter?.make
                   ? `${vehicleFilter.make} ${vehicleFilter.model || ''}`.trim()
-                  : 'Vehicle Fit'}
+                  : t('header_vehicleFit')}
               </span>
             </button>
           )}
 
           <Link
             to="/request-part"
-            title="Request Unavailable Part"
+            title={t('header_requestPartTitle')}
             className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
           >
             <Wrench className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Request Part</span>
+            <span className="hidden sm:inline">{t('header_requestPart')}</span>
           </Link>
 
           <Link
@@ -411,7 +467,7 @@ export default function Header({
             className="relative inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
           >
             <ShoppingBag className="w-4 h-4" />
-            <span className="hidden sm:inline">Cart</span>
+            <span className="hidden sm:inline">{t('header_cart')}</span>
             <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 bg-black text-white text-[11px] font-semibold">
               {itemCount}
             </span>
@@ -442,7 +498,7 @@ export default function Header({
                           : 'bg-white text-black border-black'
                       }`}
                     >
-                      {user.isVerified ? 'OTP Verified' : 'Verification Pending'}
+                      {user.isVerified ? t('header_otpVerified') : t('header_verificationPending')}
                     </span>
                   </div>
                   <Link
@@ -450,14 +506,14 @@ export default function Header({
                     onClick={() => setAccountMenuOpen(false)}
                     className="flex items-center gap-2 px-3.5 py-2.5 text-xs hover:bg-[#F8F9FA] border-b border-[#E5E5E5]"
                   >
-                    <Package className="w-3.5 h-3.5" /> Orders &amp; Dashboard
+                    <Package className="w-3.5 h-3.5" /> {t('header_ordersDashboard')}
                   </Link>
                   <Link
                     to="/request-part"
                     onClick={() => setAccountMenuOpen(false)}
                     className="flex items-center gap-2 px-3.5 py-2.5 text-xs hover:bg-[#F8F9FA] border-b border-[#E5E5E5]"
                   >
-                    <Wrench className="w-3.5 h-3.5" /> Request Unavailable Part
+                    <Wrench className="w-3.5 h-3.5" /> {t('header_requestPartTitle')}
                   </Link>
                   <button
                     type="button"
@@ -468,7 +524,7 @@ export default function Header({
                     }}
                     className="w-full text-left flex items-center gap-2 px-3.5 py-2.5 text-xs hover:bg-[#F8F9FA]"
                   >
-                    <LogOut className="w-3.5 h-3.5" /> Sign Out
+                    <LogOut className="w-3.5 h-3.5" /> {t('common_signOut')}
                   </button>
                 </div>
               )}
@@ -479,7 +535,7 @@ export default function Header({
               onClick={() => openAuthModal('login')}
               className="h-9 sm:h-10 px-3 sm:px-4 bg-black text-white text-xs font-semibold hover:bg-[#1A1A1A]"
             >
-              Sign In
+              {t('common_signIn')}
             </button>
           )}
         </div>
@@ -493,27 +549,27 @@ export default function Header({
         <div className="bg-[#F8F9FA] border-t border-[#E5E5E5]">
           <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <span className="col-span-2 text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-              Vehicle Compatibility:
+              {t('header_vehCompatLabel')}
             </span>
             <input
               type="text"
               value={vehicleFilter.make || ''}
               onChange={(e) => onVehicleFilterChange({ ...vehicleFilter, make: e.target.value })}
-              placeholder="Make (e.g. Toyota)"
+              placeholder={t('header_makePlaceholder')}
               className="h-9 px-2.5 text-sm sm:text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none sm:w-36"
             />
             <input
               type="text"
               value={vehicleFilter.model || ''}
               onChange={(e) => onVehicleFilterChange({ ...vehicleFilter, model: e.target.value })}
-              placeholder="Model (e.g. Innova)"
+              placeholder={t('header_modelPlaceholder')}
               className="h-9 px-2.5 text-sm sm:text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none sm:w-36"
             />
             <input
               type="number"
               value={vehicleFilter.year || ''}
               onChange={(e) => onVehicleFilterChange({ ...vehicleFilter, year: e.target.value })}
-              placeholder="Year (e.g. 2021)"
+              placeholder={t('header_yearPlaceholder')}
               className="h-9 px-2.5 text-sm sm:text-xs border border-[#E5E5E5] bg-white focus:border-black focus:outline-none sm:w-28"
             />
             <button
@@ -524,7 +580,7 @@ export default function Header({
               }}
               className="h-9 px-3 text-xs border border-[#E5E5E5] bg-white hover:border-black"
             >
-              Clear
+              {t('common_clear')}
             </button>
           </div>
         </div>
@@ -554,7 +610,7 @@ export default function Header({
                     : 'border-transparent text-[#525252] hover:text-black'
                 }`}
               >
-                {cat}
+                {tCategory(cat)}
               </button>
             );
           })}

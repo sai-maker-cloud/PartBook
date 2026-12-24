@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function AuthModal() {
+  const { t } = useLanguage();
   const {
     user,
     authModalOpen,
@@ -158,7 +160,7 @@ export default function AuthModal() {
       const res = await register(regForm);
       setOtpPurpose('registration');
       setInfo(
-        `6-digit OTP sent to ${res.otp?.maskedEmail || 'your Gmail'}. Check your Primary inbox (or Spam folder if this is your first email).`
+        t('auth_otpSentInfo', { target: res.otp?.maskedEmail || 'Gmail' })
       );
       setStep('otp');
     } catch (err) {
@@ -176,7 +178,7 @@ export default function AuthModal() {
       const res = await completeOnboarding(onboardForm);
       setOtpPurpose('google_onboarding');
       setInfo(
-        `6-digit OTP sent to ${res.otp?.maskedEmail || 'your Gmail'}. Check your Primary inbox (or Spam folder if this is your first email).`
+        t('auth_otpSentInfo', { target: res.otp?.maskedEmail || 'Gmail' })
       );
       setStep('otp');
     } catch (err) {
@@ -260,21 +262,21 @@ export default function AuthModal() {
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider">
               {step === 'otp'
-                ? 'Gmail OTP 2FA Verification'
+                ? t('auth_titleOtp')
                 : step === 'google_onboarding'
-                  ? 'Complete Profile & Email OTP Setup'
+                  ? t('auth_titleOnboarding')
                   : step === 'forgot' || step === 'reset_confirm'
-                    ? 'Password Recovery'
-                    : 'Partbook Account'}
+                    ? t('auth_titleReset')
+                    : t('auth_titleDefault')}
             </h2>
             <p className="text-[11px] text-[#A3A3A3]">
-              Automobile Parts Storefront Account
+              {t('auth_subtitle')}
             </p>
           </div>
           <button
             type="button"
             onClick={closeAuthModal}
-            aria-label="Close authentication dialog"
+            aria-label={t('auth_closeAria')}
             className="text-white hover:text-[#A3A3A3]"
           >
             <X className="w-5 h-5" />
@@ -303,7 +305,7 @@ export default function AuthModal() {
                     authModalTab === 'login' ? 'bg-black text-white' : 'bg-white text-black'
                   }`}
                 >
-                  Sign In
+                  {t('auth_tabSignIn')}
                 </button>
                 <button
                   type="button"
@@ -312,14 +314,14 @@ export default function AuthModal() {
                     authModalTab === 'register' ? 'bg-black text-white' : 'bg-white text-black'
                   }`}
                 >
-                  Create Account
+                  {t('auth_tabRegister')}
                 </button>
               </div>
 
               {authModalTab === 'login' ? (
                 <form onSubmit={handleLogin} className="space-y-3.5">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Gmail / Email Address</label>
+                    <label className="block text-xs font-semibold mb-1">{t('auth_emailLabel')}</label>
                     <input
                       type="email"
                       required
@@ -330,7 +332,7 @@ export default function AuthModal() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Password</label>
+                    <label className="block text-xs font-semibold mb-1">{t('auth_passwordLabel')}</label>
                     <input
                       type="password"
                       required
@@ -340,7 +342,7 @@ export default function AuthModal() {
                     />
                   </div>
                   <button type="submit" disabled={busy} className="w-full pb-btn-primary">
-                    {busy ? 'Signing in...' : 'Sign In'}
+                    {busy ? t('auth_signingIn') : t('common_signIn')}
                   </button>
                   <button
                     type="button"
@@ -352,13 +354,13 @@ export default function AuthModal() {
                     }}
                     className="w-full text-center text-xs text-[#525252] underline hover:text-black"
                   >
-                    Forgot password?
+                    {t('auth_forgotPass')}
                   </button>
                 </form>
               ) : (
                 <form onSubmit={handleRegister} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Full Name *</label>
+                    <label className="block text-xs font-semibold mb-1">{t('auth_fullNameReq')}</label>
                     <input
                       type="text"
                       required
@@ -369,7 +371,7 @@ export default function AuthModal() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Gmail Address *</label>
+                    <label className="block text-xs font-semibold mb-1">{t('auth_gmailReq')}</label>
                     <input
                       type="email"
                       required
@@ -381,7 +383,7 @@ export default function AuthModal() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block text-xs font-semibold mb-1">Mobile Number *</label>
+                      <label className="block text-xs font-semibold mb-1">{t('auth_mobileReq')}</label>
                       <input
                         type="tel"
                         required
@@ -392,7 +394,7 @@ export default function AuthModal() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold mb-1">Password *</label>
+                      <label className="block text-xs font-semibold mb-1">{t('auth_passwordReq')}</label>
                       <input
                         type="password"
                         required
@@ -400,30 +402,30 @@ export default function AuthModal() {
                         value={regForm.password}
                         onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
                         className="pb-input"
-                        placeholder="Min 8 chars"
+                        placeholder={t('auth_min8')}
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Address *</label>
+                    <label className="block text-xs font-semibold mb-1">{t('auth_addressReq')}</label>
                     <textarea
                       required
                       rows={2}
                       value={regForm.address}
                       onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}
                       className="pb-input"
-                      placeholder="Full street address, house/flat no., city, PIN"
+                      placeholder={t('auth_addressPlaceholder')}
                     />
                   </div>
                   <button type="submit" disabled={busy} className="w-full pb-btn-primary">
-                    {busy ? 'Creating Account & Sending OTP...' : 'Register & Send Email OTP'}
+                    {busy ? t('auth_creatingOtp') : t('auth_registerBtn')}
                   </button>
                 </form>
               )}
 
               <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-[#A3A3A3]">
                 <div className="flex-1 h-px bg-[#E5E5E5]" />
-                <span>Or Continue With Google</span>
+                <span>{t('auth_orGoogle')}</span>
                 <div className="flex-1 h-px bg-[#E5E5E5]" />
               </div>
 
@@ -440,21 +442,21 @@ export default function AuthModal() {
           {step === 'google_onboarding' && (
             <form onSubmit={handleGoogleOnboarding} className="space-y-3.5">
               <p className="text-xs text-[#525252]">
-                First-time Google users must verify via 6-digit Gmail OTP and save your Phone Number &amp; Address before placing orders.
+                {t('auth_googleNotice')}
               </p>
               <div>
-                <label className="block text-xs font-semibold mb-1">Full Name *</label>
+                <label className="block text-xs font-semibold mb-1">{t('auth_fullNameReq')}</label>
                 <input
                   type="text"
                   required
                   value={onboardForm.fullName}
                   onChange={(e) => setOnboardForm({ ...onboardForm, fullName: e.target.value })}
                   className="pb-input"
-                  placeholder="Enter your full name"
+                  placeholder={t('auth_fullNameReq').replace(' *', '')}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Mobile Number *</label>
+                <label className="block text-xs font-semibold mb-1">{t('auth_mobileReq')}</label>
                 <input
                   type="tel"
                   required
@@ -464,18 +466,18 @@ export default function AuthModal() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Address *</label>
+                <label className="block text-xs font-semibold mb-1">{t('auth_addressReq')}</label>
                 <textarea
                   required
                   rows={2}
                   value={onboardForm.address}
                   onChange={(e) => setOnboardForm({ ...onboardForm, address: e.target.value })}
                   className="pb-input"
-                  placeholder="Full street address, house/flat no., city, PIN"
+                  placeholder={t('auth_addressPlaceholder')}
                 />
               </div>
               <button type="submit" disabled={busy} className="w-full pb-btn-primary">
-                {busy ? 'Saving & Sending OTP...' : 'Save Details & Send Email OTP'}
+                {busy ? t('auth_savingOtp') : t('auth_saveOnboard')}
               </button>
             </form>
           )}
@@ -486,16 +488,16 @@ export default function AuthModal() {
                 <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <p>
-                    Enter the 6-digit OTP sent to your registered Gmail address. Valid for 5 minutes (maximum 3 attempts).
+                    {t('auth_otpDesc')}
                   </p>
                   <p className="text-[#525252]">
-                    Not in Primary? Please check your <strong>Spam / Junk</strong> folder and mark the email as &ldquo;Not spam&rdquo;.
+                    {t('auth_otpSpam')}
                   </p>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1">6-Digit OTP</label>
+                <label className="block text-xs font-semibold mb-1">{t('auth_otpLabel')}</label>
                 <input
                   type="text"
                   required
@@ -509,7 +511,7 @@ export default function AuthModal() {
               </div>
 
               <button type="submit" disabled={busy || otpCode.length !== 6} className="w-full pb-btn-primary">
-                {busy ? 'Verifying...' : 'Verify Email OTP'}
+                {busy ? t('auth_verifying') : t('auth_verifyOtpBtn')}
               </button>
 
               <button
@@ -518,7 +520,7 @@ export default function AuthModal() {
                 onClick={handleResend}
                 className="w-full pb-btn-secondary text-xs"
               >
-                Resend 6-Digit Email OTP
+                {t('auth_resendOtpBtn')}
               </button>
             </form>
           )}
@@ -526,10 +528,10 @@ export default function AuthModal() {
           {step === 'forgot' && (
             <form onSubmit={handleForgotPassword} className="space-y-4">
               <p className="text-xs text-[#525252]">
-                Enter your registered email address. We will send a 6-digit reset code to your Gmail.
+                {t('auth_forgotDesc')}
               </p>
               <div>
-                <label className="block text-xs font-semibold mb-1">Registered Email *</label>
+                <label className="block text-xs font-semibold mb-1">{t('auth_regEmailReq')}</label>
                 <input
                   type="email"
                   required
@@ -540,14 +542,14 @@ export default function AuthModal() {
                 />
               </div>
               <button type="submit" disabled={busy} className="w-full pb-btn-primary">
-                {busy ? 'Sending Code...' : 'Send 6-Digit Reset Code'}
+                {busy ? t('auth_sendingCode') : t('auth_sendResetBtn')}
               </button>
               <button
                 type="button"
                 onClick={() => setStep('auth')}
                 className="w-full pb-btn-secondary text-xs"
               >
-                Back to Sign In
+                {t('auth_backToSignIn')}
               </button>
             </form>
           )}
@@ -555,10 +557,10 @@ export default function AuthModal() {
           {step === 'reset_confirm' && (
             <form onSubmit={handleResetPassword} className="space-y-4">
               <p className="text-xs text-[#525252] border border-[#E5E5E5] bg-[#F8F9FA] p-3">
-                Check your <strong>Primary</strong> inbox or <strong>Spam / Junk</strong> folder for your 6-digit password reset code.
+                {t('auth_resetCheckInbox')}
               </p>
               <div>
-                <label className="block text-xs font-semibold mb-1">6-Digit Reset Code *</label>
+                <label className="block text-xs font-semibold mb-1">{t('auth_resetCodeLabel')}</label>
                 <input
                   type="text"
                   required
@@ -573,7 +575,7 @@ export default function AuthModal() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">New Password (Min 8 chars) *</label>
+                <label className="block text-xs font-semibold mb-1">{t('auth_newPassLabel')}</label>
                 <input
                   type="password"
                   required
@@ -584,7 +586,7 @@ export default function AuthModal() {
                 />
               </div>
               <button type="submit" disabled={busy} className="w-full pb-btn-primary">
-                {busy ? 'Resetting Password...' : 'Reset Password'}
+                {busy ? t('auth_resetting') : t('auth_resetPassBtn')}
               </button>
             </form>
           )}

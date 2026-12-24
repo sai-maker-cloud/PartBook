@@ -2,25 +2,27 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, Plus, Zap } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export function StockBadge({ stock, threshold = 5 }) {
+  const { t } = useLanguage();
   if (stock <= 0) {
     return (
       <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider border border-[#A3A3A3] text-[#525252] bg-[#F8F9FA]">
-        Out of Stock
+        {t('stock_out')}
       </span>
     );
   }
   if (stock < threshold) {
     return (
       <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider border border-black text-black bg-white">
-        Low Stock ({stock})
+        {t('stock_low', { stock })}
       </span>
     );
   }
   return (
     <span className="inline-block px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-black text-white border border-black">
-      In Stock
+      {t('stock_in')}
     </span>
   );
 }
@@ -28,6 +30,7 @@ export function StockBadge({ stock, threshold = 5 }) {
 export default function ProductCard({ product }) {
   const navigate = useNavigate();
   const { cart, addToCart } = useCart();
+  const { t } = useLanguage();
   const [adding, setAdding] = useState(false);
   const [buying, setBuying] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);
@@ -101,13 +104,17 @@ export default function ProductCard({ product }) {
           </Link>
 
           <p className="text-[10px] sm:text-[11px] text-[#525252] mt-1 truncate">
-            Part No: <span className="font-mono">{product.partNumber || product.oemNumber || product.sku}</span>
+            {t('common_partNo')}: <span className="font-mono">{product.partNumber || product.oemNumber || product.sku}</span>
           </p>
 
           {product.compatibleVehicles?.length > 0 && (
             <p className="text-[10px] sm:text-[11px] text-[#525252] mt-1 truncate">
-              Fits: {product.compatibleVehicles[0].make} {product.compatibleVehicles[0].model} (
-              {product.compatibleVehicles[0].yearFrom}-{product.compatibleVehicles[0].yearTo})
+              {t('card_fits', {
+                make: product.compatibleVehicles[0].make,
+                model: product.compatibleVehicles[0].model,
+                from: product.compatibleVehicles[0].yearFrom,
+                to: product.compatibleVehicles[0].yearTo
+              })}
             </p>
           )}
         </div>
@@ -119,10 +126,12 @@ export default function ProductCard({ product }) {
                 &#8377;{Number(product.price).toLocaleString('en-IN')}
               </span>
               <span className="ml-1 text-[10px] text-[#525252] hidden sm:inline">
-                +{product.effectiveTaxRate ?? 18}% GST
+                +{product.effectiveTaxRate ?? 18}% {t('common_gst')}
               </span>
             </div>
-            <span className="text-[10px] sm:text-[11px] text-[#525252]">{product.stock} left</span>
+            <span className="text-[10px] sm:text-[11px] text-[#525252]">
+              {t('common_left', { count: product.stock })}
+            </span>
           </div>
 
           {errorMsg && <p className="text-[11px] text-black bg-[#F8F9FA] border border-black px-2 py-1 mb-2">{errorMsg}</p>}
@@ -132,21 +141,21 @@ export default function ProductCard({ product }) {
               type="button"
               disabled={product.stock <= 0 || adding || buying}
               onClick={handleQuickAdd}
-              aria-label="Add to Cart"
+              aria-label={t('card_addToCart')}
               className="w-full pb-btn-secondary py-2 px-1.5 text-[11px] gap-1 whitespace-nowrap"
             >
               {addedFeedback ? (
                 <>
-                  <Check className="w-3 h-3 shrink-0" /> Added
+                  <Check className="w-3 h-3 shrink-0" /> {t('card_added')}
                 </>
               ) : (
                 <>
                   <Plus className="w-3 h-3 shrink-0" />
                   <span className="min-[440px]:hidden">
-                    {product.stock <= 0 ? 'None' : adding ? '...' : 'Add'}
+                    {product.stock <= 0 ? t('card_none') : adding ? '...' : t('card_add')}
                   </span>
                   <span className="hidden min-[440px]:inline">
-                    {product.stock <= 0 ? 'No Stock' : adding ? 'Adding...' : 'Add to Cart'}
+                    {product.stock <= 0 ? t('card_noStock') : adding ? t('card_adding') : t('card_addToCart')}
                   </span>
                 </>
               )}
@@ -158,7 +167,7 @@ export default function ProductCard({ product }) {
               className="w-full pb-btn-primary py-2 px-1.5 text-[11px] gap-1 whitespace-nowrap"
             >
               <Zap className="w-3 h-3 shrink-0" />
-              <span>{product.stock <= 0 ? 'No Stock' : buying ? 'Buying...' : 'Buy Now'}</span>
+              <span>{product.stock <= 0 ? t('card_noStock') : buying ? t('card_buying') : t('card_buyNow')}</span>
             </button>
           </div>
         </div>

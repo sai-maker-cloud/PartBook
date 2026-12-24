@@ -1,9 +1,11 @@
 import React from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function OtpVerifyBanner() {
   const { user, openAuthModal } = useAuth();
+  const { t } = useLanguage();
   if (!user || (user.isVerified && (user.address || user.shopAddress))) return null;
 
   return (
@@ -12,9 +14,7 @@ export default function OtpVerifyBanner() {
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>
-            {!user.isVerified
-              ? 'Your account requires 6-digit Gmail OTP verification before you can place orders.'
-              : 'Please complete your Address before checkout.'}
+            {!user.isVerified ? t('banner_otpRequired') : t('banner_addressRequired')}
           </span>
         </div>
         <button
@@ -22,7 +22,7 @@ export default function OtpVerifyBanner() {
           onClick={() => openAuthModal('login')}
           className="px-3 py-1 bg-white text-black font-semibold hover:bg-[#E5E5E5]"
         >
-          Complete Verification
+          {t('banner_completeVerification')}
         </button>
       </div>
     </div>

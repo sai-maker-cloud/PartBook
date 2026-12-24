@@ -6,12 +6,14 @@ import Header from '../components/Header';
 import { StockBadge } from '../components/ProductCard';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
   const { cart, addToCart, updateItemQuantity } = useCart();
+  const { t, tCategory } = useLanguage();
 
   const [product, setProduct] = useState(null);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -89,14 +91,14 @@ export default function ProductDetailPage() {
 
       <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
         <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-black mb-6">
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Storefront
+          <ArrowLeft className="w-3.5 h-3.5" /> {t('detail_back')}
         </Link>
 
         {loading ? (
           <div className="border border-[#E5E5E5] h-96 bg-[#F8F9FA] animate-pulse" />
         ) : !product ? (
           <div className="border border-[#E5E5E5] p-10 text-center">
-            <p className="text-sm font-semibold">{errorMsg || 'Product not found'}</p>
+            <p className="text-sm font-semibold">{errorMsg || t('detail_notFound')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -137,7 +139,7 @@ export default function ProductDetailPage() {
                   <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 bg-[#F8F9FA] border border-[#E5E5E5]">
                     {product.brand}
                   </span>
-                  <span className="text-xs text-[#525252]">{product.category}</span>
+                  <span className="text-xs text-[#525252]">{tCategory(product.category)}</span>
                   <StockBadge stock={product.stock} threshold={product.lowStockThreshold || 5} />
                 </div>
 
@@ -145,7 +147,7 @@ export default function ProductDetailPage() {
 
                 <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-[#525252]">
                   <span>
-                    Part Number:{' '}
+                    {t('detail_partNumber')}{' '}
                     <strong className="text-black font-mono">
                       {product.partNumber || product.oemNumber || product.sku}
                     </strong>
@@ -160,7 +162,7 @@ export default function ProductDetailPage() {
                     &#8377;{Number(product.price).toLocaleString('en-IN')}
                   </span>
                   <span className="text-xs text-[#525252]">
-                    +{product.effectiveTaxRate ?? 18}% GST &bull; {product.stock} units available
+                    {t('detail_unitsAvail', { rate: product.effectiveTaxRate ?? 18, stock: product.stock })}
                   </span>
                 </div>
               </div>
@@ -170,7 +172,7 @@ export default function ProductDetailPage() {
               {/* Quantity & Action Buttons */}
               <div className="p-4 border border-[#E5E5E5] bg-[#F8F9FA] space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold uppercase tracking-wider">Quantity</label>
+                  <label className="text-xs font-semibold uppercase tracking-wider">{t('detail_quantity')}</label>
                   <div className="flex items-center border border-black bg-white">
                     <button
                       type="button"
@@ -207,7 +209,7 @@ export default function ProductDetailPage() {
                 )}
                 {addedMsg && (
                   <p className="text-xs font-medium border border-black bg-black text-white p-2 flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" /> {addedMsg}
+                    <Check className="w-3.5 h-3.5" /> {t('detail_addedToast')}
                   </p>
                 )}
 
@@ -219,7 +221,7 @@ export default function ProductDetailPage() {
                     className="pb-btn-secondary gap-2"
                   >
                     <ShoppingBag className="w-4 h-4" />
-                    {busy ? 'Adding...' : 'Add to Cart'}
+                    {busy ? t('card_adding') : t('card_addToCart')}
                   </button>
                   <button
                     type="button"
@@ -228,31 +230,31 @@ export default function ProductDetailPage() {
                     className="pb-btn-primary gap-2"
                   >
                     <Zap className="w-4 h-4" />
-                    {buying ? 'Adding & Proceeding...' : 'Buy Now'}
+                    {buying ? t('detail_addingAndProceeding') : t('card_buyNow')}
                   </button>
                 </div>
 
                 <p className="text-[11px] text-[#525252] flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5" /> Stock validated atomically at checkout. PDF Tax Invoice generated automatically.
+                  <Shield className="w-3.5 h-3.5" /> {t('detail_stockGuarantee')}
                 </p>
               </div>
 
               {/* Technical Metadata Table */}
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wider mb-2">
-                  Technical Specifications &amp; Metadata
+                  {t('detail_specsTitle')}
                 </h2>
                 <div className="border border-[#E5E5E5] overflow-x-auto">
                   <table className="w-full text-xs">
                     <tbody>
                       <tr className="border-b border-[#E5E5E5]">
-                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold w-36 sm:w-44 whitespace-nowrap">Part Number</th>
+                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold w-36 sm:w-44 whitespace-nowrap">{t('common_partNo')}</th>
                         <td className="p-2.5 font-mono break-all sm:break-normal">
                           {product.partNumber || product.oemNumber || product.sku}
                         </td>
                       </tr>
                       <tr className="border-b border-[#E5E5E5]">
-                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold whitespace-nowrap">GST Tax Rate</th>
+                        <th className="text-left p-2.5 bg-[#F8F9FA] font-semibold whitespace-nowrap">{t('detail_gstRate')}</th>
                         <td className="p-2.5">{product.effectiveTaxRate ?? 18}%</td>
                       </tr>
                       {(product.technicalSpecs || []).map((spec, idx) => (
@@ -270,16 +272,16 @@ export default function ProductDetailPage() {
               {product.compatibleVehicles?.length > 0 && (
                 <div>
                   <h2 className="text-xs font-bold uppercase tracking-wider mb-2">
-                    Compatible Vehicles
+                    {t('detail_compatTitle')}
                   </h2>
                   <div className="border border-[#E5E5E5] overflow-x-auto">
                     <table className="w-full text-xs min-w-[420px]">
                       <thead>
                         <tr className="bg-[#F8F9FA] border-b border-[#E5E5E5] text-left">
-                          <th className="p-2.5 font-semibold">Make</th>
-                          <th className="p-2.5 font-semibold">Model</th>
-                          <th className="p-2.5 font-semibold">Years</th>
-                          <th className="p-2.5 font-semibold">Engine</th>
+                          <th className="p-2.5 font-semibold">{t('detail_make')}</th>
+                          <th className="p-2.5 font-semibold">{t('detail_model')}</th>
+                          <th className="p-2.5 font-semibold">{t('detail_years')}</th>
+                          <th className="p-2.5 font-semibold">{t('detail_engine')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -290,7 +292,7 @@ export default function ProductDetailPage() {
                             <td className="p-2.5">
                               {v.yearFrom} – {v.yearTo}
                             </td>
-                            <td className="p-2.5 text-[#525252]">{v.engine || 'All variants'}</td>
+                            <td className="p-2.5 text-[#525252]">{v.engine || t('detail_allVariants')}</td>
                           </tr>
                         ))}
                       </tbody>

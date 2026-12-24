@@ -5,6 +5,7 @@ import { apiRequest, downloadPdfReport } from '../api/client';
 import Header from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 
 const TRACKING_STEPS = ['Pending', 'Confirmed', 'Packed', 'Shipped', 'Completed'];
 
@@ -12,6 +13,7 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const { user, openAuthModal, updateProfile } = useAuth();
   const { refreshCart } = useCart();
+  const { t, tStatus } = useLanguage();
 
   const [tab, setTab] = useState('orders');
   const [orders, setOrders] = useState([]);
@@ -71,8 +73,8 @@ export default function DashboardPage() {
 
   const handleCancelOrder = async (order) => {
     const promptText = order.isCod
-      ? `Cancel COD order ${order.orderNumber} and restore stock?`
-      : `Cancel order ${order.orderNumber} and restore stock/refund?`;
+      ? t('dash_cancelConfirmCod', { num: order.orderNumber })
+      : t('dash_cancelConfirmOnline', { num: order.orderNumber });
     if (!window.confirm(promptText)) return;
     setFeedback('');
     try {
@@ -111,7 +113,7 @@ export default function DashboardPage() {
     setFeedback('');
     try {
       await updateProfile(profileForm);
-      setFeedback('Profile and Address saved.');
+      setFeedback(t('dash_msgProfileSaved'));
     } catch (err) {
       setFeedback(err.message);
     }
@@ -138,7 +140,7 @@ export default function DashboardPage() {
     try {
       await apiRequest('/auth/vehicles', { method: 'POST', body: vehicleForm });
       setVehicleForm({ nickname: '', make: '', model: '', year: new Date().getFullYear(), engine: '' });
-      setFeedback('Vehicle saved to My Garage.');
+      setFeedback(t('dash_msgVehicleSaved'));
       await loadData();
     } catch (err) {
       setFeedback(err.message);
@@ -151,7 +153,7 @@ export default function DashboardPage() {
     try {
       await apiRequest('/auth/addresses', { method: 'POST', body: addressForm });
       setAddressForm({ label: '', recipientName: '', address: '', isDefault: false });
-      setFeedback('Address added.');
+      setFeedback(t('dash_msgAddressSaved'));
       await loadData();
     } catch (err) {
       setFeedback(err.message);
@@ -163,12 +165,12 @@ export default function DashboardPage() {
       <div className="min-h-screen bg-white">
         <Header />
         <main className="max-w-lg mx-auto px-4 py-16 text-center space-y-4">
-          <h1 className="text-xl font-bold">Customer Account Dashboard</h1>
+          <h1 className="text-xl font-bold">{t('dash_title')}</h1>
           <p className="text-xs text-[#525252]">
-            Sign in to track live orders, download Order Reports, save garage vehicles, and manage requests.
+            {t('dash_signInDesc')}
           </p>
           <button type="button" onClick={() => openAuthModal('login')} className="pb-btn-primary text-xs">
-            Sign In
+            {t('common_signIn')}
           </button>
         </main>
       </div>
@@ -184,28 +186,28 @@ export default function DashboardPage() {
           <div>
             <h1 className="text-2xl font-bold">{user.fullName}</h1>
             <p className="text-xs text-[#525252]">
-              {user.email} &bull; {user.maskedMobile || 'Mobile not set'} &bull;{' '}
-              {user.isVerified ? 'OTP Verified Account' : 'OTP Pending'}
+              {user.email} &bull; {user.maskedMobile || t('dash_mobileNotSet')} &bull;{' '}
+              {user.isVerified ? t('dash_verifiedAcct') : t('dash_pendingAcct')}
             </p>
           </div>
           <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-2 w-full sm:w-auto pb-1 sm:pb-0">
             {[
-              { id: 'orders', label: `Orders (${orders.length})` },
-              { id: 'garage', label: `My Garage (${vehicles.length})` },
-              { id: 'requests', label: `Part Requests (${partRequests.length})` },
-              { id: 'profile', label: 'Profile & Security' }
-            ].map((t) => (
+              { id: 'orders', label: t('dash_tabOrders', { count: orders.length }) },
+              { id: 'garage', label: t('dash_tabGarage', { count: vehicles.length }) },
+              { id: 'requests', label: t('dash_tabRequests', { count: partRequests.length }) },
+              { id: 'profile', label: t('dash_tabProfile') }
+            ].map((tabItem) => (
               <button
-                key={t.id}
+                key={tabItem.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => setTab(tabItem.id)}
                 className={`px-3.5 py-2 text-xs font-semibold border whitespace-nowrap shrink-0 ${
-                  tab === t.id
+                  tab === tabItem.id
                     ? 'bg-black text-white border-black'
                     : 'bg-white text-black border-[#E5E5E5] hover:border-black'
                 }`}
               >
-                {t.label}
+                {tabItem.label}
               </button>
             ))}
           </div>
@@ -223,7 +225,7 @@ export default function DashboardPage() {
               <div className="border border-[#E5E5E5] h-40 bg-[#F8F9FA] animate-pulse" />
             ) : orders.length === 0 ? (
               <div className="border border-[#E5E5E5] p-10 text-center text-xs text-[#525252]">
-                No orders yet. <Link to="/" className="underline text-black font-semibold">Browse automobile parts</Link>.
+                {t('dash_noOrders')} <Link to="/" className="underline text-black font-semibold">{t('dash_browseParts')}</Link>.
               </div>
             ) : (
               orders.map((order) => (
@@ -237,28 +239,28 @@ export default function DashboardPage() {
                         </span>
                       </p>
                       <p className="text-[11px] text-[#525252] flex flex-wrap items-center gap-1.5 mt-0.5">
-                        <span>Placed: {new Date(order.createdAt).toLocaleString()}</span>
+                        <span>{t('dash_placed')} {new Date(order.createdAt).toLocaleString()}</span>
                         <span>&bull;</span>
-                        <span>Payment: {order.paymentStatus}</span>
+                        <span>{t('dash_payment')} {tStatus(order.paymentStatus)}</span>
                         {order.isCod ? (
                           <span className="px-1.5 py-0.5 border border-black bg-[#F8F9FA] text-black font-bold text-[10px] uppercase">
-                            {order.paymentMethodLabel || 'Cash on Delivery'}
+                            {tStatus(order.paymentMethodLabel || 'Cash on Delivery')}
                           </span>
                         ) : order.paymentMethodLabel ? (
-                          <span className="text-[#525252]">({order.paymentMethodLabel})</span>
+                          <span className="text-[#525252]">({tStatus(order.paymentMethodLabel)})</span>
                         ) : null}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2.5 py-1 text-[11px] font-bold uppercase border border-black bg-[#F8F9FA]">
-                        {order.status}
+                        {tStatus(order.status)}
                       </span>
                       <button
                         type="button"
                         onClick={() => downloadPdfReport(order.id, order.orderNumber)}
                         className="pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
                       >
-                        <Download className="w-3.5 h-3.5" /> Order Report PDF
+                        <Download className="w-3.5 h-3.5" /> {t('dash_orderReportPdf')}
                       </button>
                       {(order.paymentStatus === 'Paid' ||
                         (order.isCod && !['Pending', 'Cancelled'].includes(order.status))) && (
@@ -267,7 +269,7 @@ export default function DashboardPage() {
                           onClick={() => handleResendOrderEmail(order.id)}
                           className="pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
                         >
-                          <Mail className="w-3.5 h-3.5" /> Email PDF
+                          <Mail className="w-3.5 h-3.5" /> {t('dash_emailPdf')}
                         </button>
                       )}
                       <button
@@ -275,7 +277,7 @@ export default function DashboardPage() {
                         onClick={() => handleReorder(order.id)}
                         className="pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
                       >
-                        <RefreshCw className="w-3.5 h-3.5" /> Reorder
+                        <RefreshCw className="w-3.5 h-3.5" /> {t('dash_reorder')}
                       </button>
                       {['Pending', 'Confirmed'].includes(order.status) && (
                         <button
@@ -283,7 +285,7 @@ export default function DashboardPage() {
                           onClick={() => handleCancelOrder(order)}
                           className="pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
                         >
-                          <XCircle className="w-3.5 h-3.5" /> Cancel
+                          <XCircle className="w-3.5 h-3.5" /> {t('common_cancel')}
                         </button>
                       )}
                     </div>
@@ -303,7 +305,7 @@ export default function DashboardPage() {
                                 : 'bg-[#F8F9FA] text-[#A3A3A3] border-[#E5E5E5]'
                             }`}
                           >
-                            {st}
+                            {tStatus(st)}
                           </div>
                         );
                       })}
@@ -312,7 +314,7 @@ export default function DashboardPage() {
 
                   {order.trackingNumber && (
                     <p className="text-xs bg-[#F8F9FA] border border-[#E5E5E5] p-2.5">
-                      Tracking: <strong>{order.courierName || 'Courier'}</strong> —{' '}
+                      {t('dash_tracking')} <strong>{order.courierName || t('dash_courier')}</strong> —{' '}
                       <span className="font-mono">{order.trackingNumber}</span>
                     </p>
                   )}
@@ -323,8 +325,8 @@ export default function DashboardPage() {
                         <div>
                           <p className="font-semibold">{item.partName}</p>
                           <p className="text-[#525252]">
-                            Part No: {item.partNumber || item.oemNumber || item.sku} &bull; Qty:{' '}
-                            {item.quantity} &bull; GST: {item.taxRate}%
+                            {t('common_partNo')}: {item.partNumber || item.oemNumber || item.sku} &bull; {t('common_qty')}:{' '}
+                            {item.quantity} &bull; {t('common_gst')}: {item.taxRate}%
                           </p>
                         </div>
                         <span className="font-bold">&#8377;{Number(item.lineTotal).toFixed(2)}</span>
@@ -333,9 +335,9 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="flex flex-col sm:flex-row sm:justify-between gap-2 text-xs pt-1">
-                    <span className="text-[#525252]">Deliver to: {order.deliveryAddress}</span>
+                    <span className="text-[#525252]">{t('dash_deliverTo')} {order.deliveryAddress}</span>
                     <span className="font-bold text-sm shrink-0">
-                      Grand Total: &#8377;{Number(order.grandTotal).toFixed(2)}
+                      {t('dash_grandTotal')} &#8377;{Number(order.grandTotal).toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -349,21 +351,21 @@ export default function DashboardPage() {
             <form onSubmit={handleAddVehicle} className="lg:col-span-5 border border-[#E5E5E5] p-5 space-y-3 self-start">
               <div className="flex items-center gap-2 border-b border-[#E5E5E5] pb-3">
                 <Car className="w-4 h-4" />
-                <h2 className="text-sm font-bold uppercase tracking-wider">Add Vehicle to My Garage</h2>
+                <h2 className="text-sm font-bold uppercase tracking-wider">{t('dash_addVehicleTitle')}</h2>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Nickname (Optional)</label>
+                <label className="block text-xs font-semibold mb-1">{t('dash_nicknameOpt')}</label>
                 <input
                   type="text"
                   value={vehicleForm.nickname}
                   onChange={(e) => setVehicleForm({ ...vehicleForm, nickname: e.target.value })}
                   className="pb-input"
-                  placeholder="Fleet Van #1 / Customer Bay 3"
+                  placeholder={t('dash_nicknamePlaceholder')}
                 />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Make *</label>
+                  <label className="block text-xs font-semibold mb-1">{t('dash_makeReq')}</label>
                   <input
                     type="text"
                     required
@@ -374,7 +376,7 @@ export default function DashboardPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Model *</label>
+                  <label className="block text-xs font-semibold mb-1">{t('dash_modelReq')}</label>
                   <input
                     type="text"
                     required
@@ -387,7 +389,7 @@ export default function DashboardPage() {
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Year *</label>
+                  <label className="block text-xs font-semibold mb-1">{t('dash_yearReq')}</label>
                   <input
                     type="number"
                     required
@@ -399,7 +401,7 @@ export default function DashboardPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Engine</label>
+                  <label className="block text-xs font-semibold mb-1">{t('dash_engine')}</label>
                   <input
                     type="text"
                     value={vehicleForm.engine}
@@ -410,14 +412,14 @@ export default function DashboardPage() {
                 </div>
               </div>
               <button type="submit" className="pb-btn-primary w-full gap-1.5">
-                <Plus className="w-3.5 h-3.5" /> Save Vehicle
+                <Plus className="w-3.5 h-3.5" /> {t('dash_saveVehicle')}
               </button>
             </form>
 
             <div className="lg:col-span-7 space-y-3">
               {vehicles.length === 0 ? (
                 <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-8 text-center text-xs text-[#525252]">
-                  No vehicles saved yet. Add a vehicle for one-click compatible parts filtering.
+                  {t('dash_noVehicles')}
                 </div>
               ) : (
                 vehicles.map((v) => (
@@ -427,7 +429,7 @@ export default function DashboardPage() {
                         {v.make} {v.model} ({v.year})
                       </p>
                       <p className="text-[#525252]">
-                        {v.nickname ? `${v.nickname} • ` : ''}{v.engine || 'Standard engine'}
+                        {v.nickname ? `${v.nickname} • ` : ''}{v.engine || t('dash_standardEngine')}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -435,7 +437,7 @@ export default function DashboardPage() {
                         to={`/?make=${encodeURIComponent(v.make)}&model=${encodeURIComponent(v.model)}&year=${v.year}`}
                         className="pb-btn-primary py-1.5 px-3 text-xs"
                       >
-                        Find Compatible Parts &rarr;
+                        {t('dash_findCompatParts')}
                       </Link>
                       <button
                         type="button"
@@ -460,9 +462,9 @@ export default function DashboardPage() {
           <div className="space-y-3">
             {partRequests.length === 0 ? (
               <div className="border border-[#E5E5E5] p-8 text-center space-y-3">
-                <p className="text-xs text-[#525252]">No unavailable part requests submitted yet.</p>
+                <p className="text-xs text-[#525252]">{t('dash_noRequests')}</p>
                 <Link to="/request-part" className="pb-btn-primary text-xs">
-                  Request a Part
+                  {t('dash_requestPartBtn')}
                 </Link>
               </div>
             ) : (
@@ -476,15 +478,15 @@ export default function DashboardPage() {
                     {req.chassisNumber ? (
                       <>
                         {' '}
-                        &bull; Chassis: <span className="font-mono">{req.chassisNumber}</span>
+                        &bull; {t('dash_chassis')} <span className="font-mono">{req.chassisNumber}</span>
                       </>
                     ) : null}{' '}
-                    &bull; Qty: {req.requiredQuantity}
+                    &bull; {t('common_qty')}: {req.requiredQuantity}
                   </p>
                 </div>
                 <div className="text-right">
                   <span className="inline-block px-2 py-0.5 border border-black font-semibold uppercase text-[10px]">
-                    {req.status}
+                    {tStatus(req.status)}
                   </span>
                   {req.linkedProductId && (
                     <div className="mt-2">
@@ -492,7 +494,7 @@ export default function DashboardPage() {
                         to={`/parts/${req.linkedProductId._id || req.linkedProductId}`}
                         className="underline font-semibold"
                       >
-                        Order Sourced Part &rarr;
+                        {t('dash_orderSourced')}
                       </Link>
                     </div>
                   )}
@@ -506,9 +508,9 @@ export default function DashboardPage() {
         {tab === 'profile' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <form onSubmit={handleProfileSave} className="lg:col-span-6 border border-[#E5E5E5] p-6 space-y-4">
-              <h2 className="text-sm font-bold uppercase tracking-wider">Primary Account &amp; Address Details</h2>
+              <h2 className="text-sm font-bold uppercase tracking-wider">{t('dash_primaryDetails')}</h2>
               <div>
-                <label className="block text-xs font-semibold mb-1">Full Name</label>
+                <label className="block text-xs font-semibold mb-1">{t('dash_fullName')}</label>
                 <input
                   type="text"
                   required
@@ -518,7 +520,7 @@ export default function DashboardPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">Address</label>
+                <label className="block text-xs font-semibold mb-1">{t('dash_address')}</label>
                 <textarea
                   rows={3}
                   required
@@ -528,14 +530,14 @@ export default function DashboardPage() {
                 />
               </div>
               <button type="submit" className="pb-btn-primary text-xs">
-                Save Primary Details
+                {t('dash_savePrimary')}
               </button>
             </form>
 
             <div className="lg:col-span-6 space-y-6">
               {/* Saved Multiple Delivery Addresses */}
               <div className="border border-[#E5E5E5] p-6 space-y-4">
-                <h2 className="text-sm font-bold uppercase tracking-wider">Saved Delivery Addresses</h2>
+                <h2 className="text-sm font-bold uppercase tracking-wider">{t('dash_savedAddresses')}</h2>
                 <form onSubmit={handleAddAddress} className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <input
@@ -544,14 +546,14 @@ export default function DashboardPage() {
                       value={addressForm.label}
                       onChange={(e) => setAddressForm({ ...addressForm, label: e.target.value })}
                       className="pb-input"
-                      placeholder="Label (e.g. Home, Work)"
+                      placeholder={t('dash_addrLabelPlaceholder')}
                     />
                     <input
                       type="text"
                       value={addressForm.recipientName}
                       onChange={(e) => setAddressForm({ ...addressForm, recipientName: e.target.value })}
                       className="pb-input"
-                      placeholder="Recipient Name (Optional)"
+                      placeholder={t('dash_addrRecipientPlaceholder')}
                     />
                   </div>
                   <textarea
@@ -560,7 +562,7 @@ export default function DashboardPage() {
                     value={addressForm.address}
                     onChange={(e) => setAddressForm({ ...addressForm, address: e.target.value })}
                     className="pb-input"
-                    placeholder="Complete street address, city, PIN"
+                    placeholder={t('dash_addrTextPlaceholder')}
                   />
                   <label className="flex items-center gap-2 text-xs">
                     <input
@@ -569,10 +571,10 @@ export default function DashboardPage() {
                       onChange={(e) => setAddressForm({ ...addressForm, isDefault: e.target.checked })}
                       className="accent-black"
                     />
-                    <span>Set as primary address</span>
+                    <span>{t('dash_setPrimaryAddr')}</span>
                   </label>
                   <button type="submit" className="pb-btn-secondary text-xs">
-                    + Add Delivery Address
+                    {t('dash_addAddrBtn')}
                   </button>
                 </form>
 
@@ -582,7 +584,7 @@ export default function DashboardPage() {
                       <div key={a.id} className="py-2.5 flex justify-between gap-3">
                         <div>
                           <p className="font-bold">
-                            {a.label} {a.isDefault && '(Default)'}
+                            {a.label} {a.isDefault && t('dash_defaultTag')}
                           </p>
                           <p className="text-[#525252]">{a.address}</p>
                         </div>
@@ -604,10 +606,10 @@ export default function DashboardPage() {
 
               {/* Change Password */}
               <form onSubmit={handleChangePassword} className="border border-[#E5E5E5] p-6 space-y-3">
-                <h2 className="text-sm font-bold uppercase tracking-wider">Change Account Password</h2>
+                <h2 className="text-sm font-bold uppercase tracking-wider">{t('dash_changePassTitle')}</h2>
                 {user.authProvider === 'local' && (
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Current Password</label>
+                    <label className="block text-xs font-semibold mb-1">{t('dash_currPass')}</label>
                     <input
                       type="password"
                       required
@@ -620,7 +622,7 @@ export default function DashboardPage() {
                   </div>
                 )}
                 <div>
-                  <label className="block text-xs font-semibold mb-1">New Password (Min 8 chars)</label>
+                  <label className="block text-xs font-semibold mb-1">{t('dash_newPass')}</label>
                   <input
                     type="password"
                     required
@@ -631,7 +633,7 @@ export default function DashboardPage() {
                   />
                 </div>
                 <button type="submit" className="pb-btn-primary text-xs">
-                  Update Password
+                  {t('dash_updatePass')}
                 </button>
               </form>
             </div>
