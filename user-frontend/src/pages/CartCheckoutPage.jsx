@@ -13,7 +13,7 @@ export default function CartCheckoutPage() {
 
   const { user, openAuthModal } = useAuth();
   const { cart, updateItemQuantity, removeItem, refreshCart } = useCart();
-  const { language, t, localizeProduct } = useLanguage();
+  const { language, t, localizeProduct, ensureProductTranslated } = useLanguage();
 
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -34,6 +34,24 @@ export default function CartCheckoutPage() {
         .catch(() => setSavedAddresses([]));
     }
   }, [user]);
+
+  useEffect(() => {
+    if (directItem?.product) {
+      ensureProductTranslated(directItem.product, language);
+    }
+    (cart.items || []).forEach((item) => {
+      ensureProductTranslated(
+        {
+          _id: item.productId,
+          name: item.partTranslations?.en?.name || item.partName,
+          description: '',
+          technicalSpecs: [],
+          translations: item.partTranslations
+        },
+        language
+      );
+    });
+  }, [directItem, cart.items, language, ensureProductTranslated]);
 
   const localizedDirectProduct = directItem ? localizeProduct(directItem.product) : null;
   const displayItems = directItem
@@ -307,7 +325,15 @@ export default function CartCheckoutPage() {
                 <div className="divide-y divide-[#E5E5E5]">
                   {displayItems.map((item) => {
                     const displayPartName =
-                      item.partTranslations?.[language]?.name || item.partName;
+                      item.partTranslations?.[language]?.name ||
+                      localizeProduct({
+                        _id: item.productId,
+                        name: item.partTranslations?.en?.name || item.partName,
+                        description: '',
+                        technicalSpecs: [],
+                        translations: item.partTranslations
+                      }).name ||
+                      item.partName;
                     return (
                     <div key={item.productId} className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                       <div className="flex items-center gap-3 flex-1 min-w-0">

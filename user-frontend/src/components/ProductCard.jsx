@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, Plus, Zap } from 'lucide-react';
 import { useCart } from '../context/CartContext';
-import { useLanguage } from '../context/LanguageContext';
+import { useLanguage, useLocalizedProduct } from '../context/LanguageContext';
 
 export function StockBadge({ stock, threshold = 5 }) {
   const { t } = useLanguage();
@@ -30,8 +30,8 @@ export function StockBadge({ stock, threshold = 5 }) {
 export default function ProductCard({ product }) {
   const navigate = useNavigate();
   const { cart, addToCart } = useCart();
-  const { t, localizeProduct } = useLanguage();
-  const displayProduct = localizeProduct(product);
+  const { t } = useLanguage();
+  const displayProduct = useLocalizedProduct(product);
   const [adding, setAdding] = useState(false);
   const [buying, setBuying] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState(false);

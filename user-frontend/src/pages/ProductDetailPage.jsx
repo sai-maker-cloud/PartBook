@@ -6,14 +6,14 @@ import Header from '../components/Header';
 import { StockBadge } from '../components/ProductCard';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { useLanguage } from '../context/LanguageContext';
+import { useLanguage, useLocalizedProduct } from '../context/LanguageContext';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, openAuthModal } = useAuth();
   const { cart, addToCart, updateItemQuantity } = useCart();
-  const { language, t, tCategory, localizeProduct } = useLanguage();
+  const { language, t, tCategory } = useLanguage();
   const prevIdRef = useRef(null);
 
   const [product, setProduct] = useState(null);
@@ -58,7 +58,7 @@ export default function ProductDetailPage() {
     };
   }, [id, language]);
 
-  const displayProduct = localizeProduct(product);
+  const displayProduct = useLocalizedProduct(product);
 
   const handleAddToCart = async () => {
     setErrorMsg('');

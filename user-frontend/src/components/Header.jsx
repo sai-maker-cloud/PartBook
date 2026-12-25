@@ -75,7 +75,7 @@ export default function Header({
   const navigate = useNavigate();
   const { user, openAuthModal, logout } = useAuth();
   const { itemCount } = useCart();
-  const { language, setLanguage, languages, t, tCategory, localizeProduct } = useLanguage();
+  const { language, setLanguage, languages, t, tCategory, localizeProduct, ensureProductTranslated } = useLanguage();
 
   const [inputVal, setInputVal] = useState(searchQuery || '');
   const [querySuggestions, setQuerySuggestions] = useState([]);
@@ -94,6 +94,10 @@ export default function Header({
   useEffect(() => {
     setInputVal(searchQuery || '');
   }, [searchQuery]);
+
+  useEffect(() => {
+    suggestions.forEach((item) => ensureProductTranslated(item, language));
+  }, [suggestions, language, ensureProductTranslated]);
 
   useEffect(() => {
     function handleOutside(e) {

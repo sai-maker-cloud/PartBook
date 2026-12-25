@@ -1,10 +1,16 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   CATEGORY_TRANSLATIONS,
   STATUS_TRANSLATIONS,
   SUPPORTED_LANGUAGES,
   TRANSLATIONS
 } from '../i18n/translations';
+import {
+  computeProductContentHash,
+  getCachedClientProductTranslation,
+  productNeedsClientTranslation,
+  translateProductClient
+} from '../utils/clientTranslator';
 
 const STORAGE_KEY = 'pb_user_language';
 const VALID_CODES = new Set(SUPPORTED_LANGUAGES.map((l) => l.code));
@@ -25,6 +31,10 @@ const LanguageContext = createContext(null);
 
 export function LanguageProvider({ children }) {
   const [language, setLanguageState] = useState(getInitialLanguage);
+  const [clientTranslations, setClientTranslations] = useState({});
+  const inFlightRef = useRef(new Set());
+  const clientTranslationsRef = useRef({});
+  clientTranslationsRef.current = clientTranslations;
 
   const setLanguage = useCallback((nextCode) => {
     if (!VALID_CODES.has(nextCode)) return;
@@ -72,22 +82,77 @@ export function LanguageProvider({ children }) {
     [language]
   );
 
+  const makeCacheKey = useCallback((product, targetLang) => {
+    const idPart = product?._id || product?.productId || product?.partNumber || '';
+    if (!idPart) return '';
+    return `${idPart}:${targetLang}:${computeProductContentHash(product)}`;
+  }, []);
+
+  const ensureProductTranslated = useCallback(
+    (product, targetLang = language) => {
+      if (!product || !productNeedsClientTranslation(product, targetLang)) return;
+
+      const cacheKey = makeCacheKey(product, targetLang);
+      if (!cacheKey || clientTranslationsRef.current[cacheKey] || inFlightRef.current.has(cacheKey)) {
+        return;
+      }
+
+      const persisted = getCachedClientProductTranslation(product, targetLang);
+      if (persisted) {
+        setClientTranslations((prev) =>
+          prev[cacheKey] ? prev : { ...prev, [cacheKey]: persisted }
+        );
+        return;
+      }
+
+      inFlightRef.current.add(cacheKey);
+      translateProductClient(product, targetLang)
+        .then((entry) => {
+          if (entry) {
+            setClientTranslations((prev) => ({ ...prev, [cacheKey]: entry }));
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          inFlightRef.current.delete(cacheKey);
+        });
+    },
+    [language, makeCacheKey]
+  );
+
   const localizeProduct = useCallback(
     (product) => {
       if (!product) return product;
-      const tr = product.translations?.[language];
-      if (!tr) return product;
-      return {
-        ...product,
-        name: tr.name || product.name,
-        description: tr.description || product.description,
-        technicalSpecs:
-          Array.isArray(tr.technicalSpecs) && tr.technicalSpecs.length > 0
-            ? tr.technicalSpecs
-            : product.technicalSpecs
-      };
+      const serverTr = product.translations?.[language];
+      if (serverTr) {
+        return {
+          ...product,
+          name: serverTr.name || product.name,
+          description: serverTr.description || product.description,
+          technicalSpecs:
+            Array.isArray(serverTr.technicalSpecs) && serverTr.technicalSpecs.length > 0
+              ? serverTr.technicalSpecs
+              : product.technicalSpecs
+        };
+      }
+      const cacheKey = makeCacheKey(product, language);
+      const clientTr =
+        (cacheKey && clientTranslations[cacheKey]) ||
+        getCachedClientProductTranslation(product, language);
+      if (clientTr) {
+        return {
+          ...product,
+          name: clientTr.name || product.name,
+          description: clientTr.description || product.description,
+          technicalSpecs:
+            Array.isArray(clientTr.technicalSpecs) && clientTr.technicalSpecs.length > 0
+              ? clientTr.technicalSpecs
+              : product.technicalSpecs
+        };
+      }
+      return product;
     },
-    [language]
+    [language, clientTranslations, makeCacheKey]
   );
 
   return (
@@ -99,7 +164,8 @@ export function LanguageProvider({ children }) {
         t,
         tCategory,
         tStatus,
-        localizeProduct
+        localizeProduct,
+        ensureProductTranslated
       }}
     >
       {children}
@@ -109,4 +175,14 @@ export function LanguageProvider({ children }) {
 
 export function useLanguage() {
   return useContext(LanguageContext);
+}
+
+export function useLocalizedProduct(product) {
+  const { language, localizeProduct, ensureProductTranslated } = useLanguage();
+  useEffect(() => {
+    if (product) {
+      ensureProductTranslated(product, language);
+    }
+  }, [product, language, ensureProductTranslated]);
+  return localizeProduct(product);
 }
