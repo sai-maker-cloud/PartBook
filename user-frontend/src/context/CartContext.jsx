@@ -20,7 +20,7 @@ export function CartProvider({ children }) {
   const [cart, setCart] = useState(EMPTY_CART);
   const [cartLoading, setCartLoading] = useState(false);
 
-  const langQuery = language && language !== 'en' ? `?lang=${encodeURIComponent(language)}` : '';
+  const langQuery = `?lang=${encodeURIComponent(language || 'en')}`;
 
   const refreshCart = useCallback(async () => {
     if (!user) {

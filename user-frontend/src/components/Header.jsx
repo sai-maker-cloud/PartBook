@@ -125,10 +125,10 @@ export default function Header({
 
     const timer = setTimeout(async () => {
       try {
-        const langParam =
-          language && language !== 'en' ? `&lang=${encodeURIComponent(language)}` : '';
         const res = await apiRequest(
-          `/products/autocomplete?q=${encodeURIComponent(trimmed)}${langParam}`,
+          `/products/autocomplete?q=${encodeURIComponent(trimmed)}&lang=${encodeURIComponent(
+            language || 'en'
+          )}`,
           {
             signal: controller.signal
           }

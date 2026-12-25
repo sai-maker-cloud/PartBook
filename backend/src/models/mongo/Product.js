@@ -43,7 +43,17 @@ const localizedProductFieldsSchema = new mongoose.Schema(
     description: { type: String, trim: true, default: '' },
     technicalSpecs: { type: [localizedTechnicalSpecSchema], default: [] },
     sourceHash: { type: String, default: '' },
+    isManual: { type: Boolean, default: false },
     updatedAt: { type: Date, default: null }
+  },
+  { _id: false }
+);
+
+const productTranslationsSchema = new mongoose.Schema(
+  {
+    en: { type: localizedProductFieldsSchema, default: undefined },
+    hi: { type: localizedProductFieldsSchema, default: undefined },
+    mr: { type: localizedProductFieldsSchema, default: undefined }
   },
   { _id: false }
 );
@@ -67,10 +77,7 @@ const productSchema = new mongoose.Schema(
     technicalSpecs: { type: [technicalSpecSchema], default: [] },
     compatibleVehicles: { type: [vehicleCompatibilitySchema], default: [] },
     translations: {
-      type: {
-        hi: { type: localizedProductFieldsSchema, default: undefined },
-        mr: { type: localizedProductFieldsSchema, default: undefined }
-      },
+      type: productTranslationsSchema,
       default: () => ({})
     },
     createdByAdminId: { type: Number, default: null },

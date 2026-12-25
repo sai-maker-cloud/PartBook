@@ -35,8 +35,7 @@ export default function ProductDetailPage() {
         setLoading(true);
       }
       try {
-        const query = language && language !== 'en' ? `?lang=${encodeURIComponent(language)}` : '';
-        const res = await apiRequest(`/products/${id}${query}`);
+        const res = await apiRequest(`/products/${id}?lang=${encodeURIComponent(language || 'en')}`);
         if (cancelled) return;
         setProduct(res.product);
         if (isNewProduct) {
@@ -187,7 +186,7 @@ export default function ProductDetailPage() {
                 </div>
               </div>
 
-              <p className="text-sm text-[#1A1A1A] leading-relaxed">{displayProduct.description}</p>
+              <p className="text-sm text-[#1A1A1A] leading-relaxed whitespace-pre-line">{displayProduct.description}</p>
 
               {/* Quantity & Action Buttons */}
               <div className="p-4 border border-[#E5E5E5] bg-[#F8F9FA] space-y-3">

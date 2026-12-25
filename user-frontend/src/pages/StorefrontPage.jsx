@@ -38,10 +38,18 @@ export default function StorefrontPage() {
   const [loading, setLoading] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const prevLangRef = useRef(language);
+  const fetchControllerRef = useRef(null);
 
   const fetchProducts = useCallback(async () => {
     const langOnlyChanged = prevLangRef.current !== language;
     prevLangRef.current = language;
+
+    if (fetchControllerRef.current) {
+      fetchControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    fetchControllerRef.current = controller;
+
     if (!langOnlyChanged) {
       setLoading(true);
     }
@@ -52,19 +60,23 @@ export default function StorefrontPage() {
           params.set(k, String(v));
         }
       });
-      if (language && language !== 'en') {
-        params.set('lang', language);
-      }
-      const res = await apiRequest(`/products?${params.toString()}`);
+      params.set('lang', language || 'en');
+      const res = await apiRequest(`/products?${params.toString()}`, {
+        signal: controller.signal
+      });
+      if (controller.signal.aborted) return;
       setProducts(res.items || []);
       setFacets(res.facets || { categories: [], brands: [], vehicleMakes: [] });
       setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
-    } catch {
+    } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) return;
       if (!langOnlyChanged) {
         setProducts([]);
       }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [filters, language]);
 
