@@ -56,7 +56,7 @@ export default function Footer() {
                   type="button"
                   onClick={() => setLanguage(lang.code)}
                   aria-pressed={active}
-                  className={`px-3 py-1.5 text-xs font-medium border transition-colors ${
+                  className={`px-3 py-1.5 text-xs font-medium border transition-all duration-150 active:scale-[0.97] ${
                     active
                       ? 'bg-black text-white border-black font-semibold'
                       : 'bg-white text-black border-[#E5E5E5] hover:border-black'

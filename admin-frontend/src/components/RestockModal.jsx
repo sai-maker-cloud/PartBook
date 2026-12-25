@@ -29,8 +29,8 @@ export default function RestockModal({ product, onClose, onRestocked }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="w-full max-w-md bg-white border border-black p-6 space-y-4">
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pb-modal-backdrop">
+      <form onSubmit={handleSubmit} className="w-full max-w-md bg-white border border-black p-6 space-y-4 pb-modal-panel">
         <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
           <h2 className="text-sm font-bold uppercase">Restock Part Inventory</h2>
           <button type="button" onClick={onClose}>
@@ -45,7 +45,7 @@ export default function RestockModal({ product, onClose, onRestocked }) {
           </p>
         </div>
 
-        {error && <p className="text-xs border border-black p-2">{error}</p>}
+        {error && <p className="text-xs border border-black p-2 pb-slide-down">{error}</p>}
 
         <div>
           <label className="block text-xs font-semibold mb-1">Units to Add *</label>

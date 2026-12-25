@@ -108,13 +108,13 @@ export default function ProductDetailPage() {
     <div className="min-h-screen bg-white">
       <Header />
 
-      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
-        <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-black mb-6">
+      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 pb-page-enter">
+        <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525252] hover:text-black mb-6 transition-colors duration-150">
           <ArrowLeft className="w-3.5 h-3.5" /> {t('detail_back')}
         </Link>
 
         {loading ? (
-          <div className="border border-[#E5E5E5] h-96 bg-[#F8F9FA] animate-pulse" />
+          <div className="border border-[#E5E5E5] h-96 pb-skeleton" />
         ) : !product ? (
           <div className="border border-[#E5E5E5] p-10 text-center">
             <p className="text-sm font-semibold">{errorMsg || t('detail_notFound')}</p>
@@ -125,12 +125,13 @@ export default function ProductDetailPage() {
             <div className="lg:col-span-6 space-y-3">
               <div className="aspect-square border border-[#E5E5E5] bg-[#F8F9FA] overflow-hidden">
                 <img
+                  key={activeImageIdx}
                   src={
                     product.images?.[activeImageIdx]?.url ||
                     'https://placehold.co/800x800/F8F9FA/1A1A1A?text=PARTBOOK'
                   }
                   alt={displayProduct.name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-cover pb-tab-panel"
                 />
               </div>
               {product.images?.length > 1 && (
@@ -140,8 +141,8 @@ export default function ProductDetailPage() {
                       key={idx}
                       type="button"
                       onClick={() => setActiveImageIdx(idx)}
-                      className={`aspect-square border overflow-hidden ${
-                        activeImageIdx === idx ? 'border-black' : 'border-[#E5E5E5]'
+                      className={`aspect-square border overflow-hidden transition-all duration-150 active:scale-[0.96] ${
+                        activeImageIdx === idx ? 'border-black ring-1 ring-black' : 'border-[#E5E5E5] opacity-80 hover:opacity-100 hover:border-black'
                       }`}
                     >
                       <img src={img.url} alt="" className="w-full h-full object-cover" />
@@ -227,7 +228,7 @@ export default function ProductDetailPage() {
                   <p className="text-xs font-medium border border-black bg-white p-2">{errorMsg}</p>
                 )}
                 {addedMsg && (
-                  <p className="text-xs font-medium border border-black bg-black text-white p-2 flex items-center gap-1.5">
+                  <p className="text-xs font-medium border border-black bg-black text-white p-2 flex items-center gap-1.5 pb-slide-down">
                     <Check className="w-3.5 h-3.5" /> {t('detail_addedToast')}
                   </p>
                 )}

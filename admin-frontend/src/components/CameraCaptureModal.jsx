@@ -69,8 +69,8 @@ export default function CameraCaptureModal({ open, onClose, onCapture }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="w-full max-w-lg bg-white border border-black">
+    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 pb-modal-backdrop">
+      <div className="w-full max-w-lg bg-white border border-black pb-modal-panel">
         <div className="px-5 py-3.5 bg-black text-white flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
             <Camera className="w-4 h-4" />

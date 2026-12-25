@@ -50,8 +50,8 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-white border border-black max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pb-modal-backdrop">
+      <div className="w-full max-w-2xl bg-white border border-black max-h-[90vh] overflow-y-auto pb-modal-panel">
         <div className="px-6 py-4 bg-black text-white flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold">{order.orderNumber}</h2>
@@ -63,7 +63,7 @@ export default function OrderDetailModal({ order, onClose, onUpdated }) {
         </div>
 
         <div className="p-6 space-y-5 text-xs">
-          {error && <div className="p-3 border border-black bg-[#F8F9FA] font-medium">{error}</div>}
+          {error && <div className="p-3 border border-black bg-[#F8F9FA] font-medium pb-slide-down">{error}</div>}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="border border-[#E5E5E5] p-3.5 bg-[#F8F9FA]">

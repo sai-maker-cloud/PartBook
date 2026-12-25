@@ -79,12 +79,12 @@ export default function ProductCard({ product }) {
   };
 
   return (
-    <div className="group border border-[#E5E5E5] hover:border-black bg-white transition-colors flex flex-col">
+    <div className="group border border-[#E5E5E5] hover:border-black bg-white flex flex-col pb-card-hover">
       <Link to={`/parts/${product._id}`} className="block relative aspect-square bg-[#F8F9FA] overflow-hidden border-b border-[#E5E5E5]">
         <img
           src={primaryImage}
           alt={displayProduct.name}
-          className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
+          className="w-full h-full object-cover grayscale group-hover:grayscale-0 group-hover:scale-[1.03] transition-all duration-300 ease-out"
         />
         <div className="absolute top-2.5 left-2.5">
           <StockBadge stock={product.stock} threshold={product.lowStockThreshold || 5} />

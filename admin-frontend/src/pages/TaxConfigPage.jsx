@@ -44,7 +44,7 @@ export default function TaxConfigPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-page-enter">
       <div className="border-b border-[#E5E5E5] pb-4">
         <h1 className="text-2xl font-bold tracking-tight">GST Tax Rate Configuration</h1>
         <p className="text-xs text-[#525252]">
@@ -52,7 +52,7 @@ export default function TaxConfigPage() {
         </p>
       </div>
 
-      {msg && <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium">{msg}</div>}
+      {msg && <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium pb-slide-down">{msg}</div>}
 
       <form onSubmit={handleSave} className="border border-[#E5E5E5] p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
         <div>

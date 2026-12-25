@@ -9,7 +9,7 @@ export default function AuditLogsPage() {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-page-enter">
       <div className="border-b border-[#E5E5E5] pb-4">
         <h1 className="text-2xl font-bold tracking-tight">Admin Audit Trail (MySQL)</h1>
         <p className="text-xs text-[#525252]">
@@ -30,7 +30,7 @@ export default function AuditLogsPage() {
           </thead>
           <tbody>
             {logs.map((log) => (
-              <tr key={log.id} className="border-b border-[#E5E5E5] last:border-b-0">
+              <tr key={log.id} className="border-b border-[#E5E5E5] last:border-b-0 pb-row-hover">
                 <td className="p-3 text-[#525252]">{new Date(log.createdAt).toLocaleString()}</td>
                 <td className="p-3">{log.admin?.email || `Admin #${log.adminId}`}</td>
                 <td className="p-3 font-mono font-bold">{log.action}</td>

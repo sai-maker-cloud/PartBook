@@ -201,13 +201,13 @@ export default function CartCheckoutPage() {
     <div className="min-h-screen bg-white">
       <Header />
 
-      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
+      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 pb-page-enter">
         <h1 className="text-2xl font-bold tracking-tight mb-6">
           {directItem ? t('checkout_titleDirect') : t('checkout_titleCart')}
         </h1>
 
         {confirmedOrder ? (
-          <div className="border border-black bg-[#F8F9FA] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4">
+          <div className="border border-black bg-[#F8F9FA] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4 pb-modal-panel">
             <CheckCircle2 className="w-10 h-10 mx-auto text-black" />
             <h2 className="text-xl font-bold">
               {confirmedOrder.paymentMethod === 'cod'
@@ -517,7 +517,7 @@ export default function CartCheckoutPage() {
                 </div>
 
                 {error && (
-                  <p className="text-xs border border-black bg-white p-2.5 font-medium">{error}</p>
+                  <p className="text-xs border border-black bg-white p-2.5 font-medium pb-slide-down">{error}</p>
                 )}
 
                 <button

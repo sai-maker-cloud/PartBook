@@ -14,7 +14,7 @@ export default function OverviewPage() {
   }, []);
 
   if (loading) {
-    return <div className="border border-[#E5E5E5] h-48 bg-[#F8F9FA] animate-pulse" />;
+    return <div className="border border-[#E5E5E5] h-48 pb-skeleton" />;
   }
 
   const kpis = data?.kpis || {};
@@ -28,7 +28,7 @@ export default function OverviewPage() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 pb-page-enter">
       <div className="border-b border-[#E5E5E5] pb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Operations Overview</h1>
@@ -40,9 +40,9 @@ export default function OverviewPage() {
       </div>
 
       {/* Monochrome KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-stagger-grid">
         {cards.map((card) => (
-          <div key={card.label} className="border border-[#E5E5E5] p-5 bg-[#F8F9FA]">
+          <div key={card.label} className="border border-[#E5E5E5] hover:border-black p-5 bg-[#F8F9FA] pb-card-hover">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
               {card.label}
             </p>
@@ -77,7 +77,7 @@ export default function OverviewPage() {
             </thead>
             <tbody>
               {(data?.recentOrders || []).map((ord) => (
-                <tr key={ord.id} className="border-b border-[#E5E5E5] last:border-b-0">
+                <tr key={ord.id} className="border-b border-[#E5E5E5] last:border-b-0 pb-row-hover">
                   <td className="p-3 font-mono font-semibold">{ord.orderNumber}</td>
                   <td className="p-3">{ord.customerNameSnapshot}</td>
                   <td className="p-3">

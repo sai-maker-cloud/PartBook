@@ -107,7 +107,7 @@ export default function StorefrontPage() {
       />
 
       {/* Minimalistic Storefront Banner */}
-      <section className="border-b border-[#E5E5E5] bg-[#F8F9FA]">
+      <section className="border-b border-[#E5E5E5] bg-[#F8F9FA] pb-page-enter">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#525252]">
@@ -171,11 +171,11 @@ export default function StorefrontPage() {
           {loading ? (
             <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {Array.from({ length: 8 }).map((_, idx) => (
-                <div key={idx} className="border border-[#E5E5E5] h-72 sm:h-80 bg-[#F8F9FA] animate-pulse" />
+                <div key={idx} className="border border-[#E5E5E5] h-72 sm:h-80 pb-skeleton" />
               ))}
             </div>
           ) : products.length === 0 ? (
-            <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-8 sm:p-12 text-center">
+            <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-8 sm:p-12 text-center pb-tab-panel">
               <h2 className="text-base font-bold text-black">{t('store_noPartsTitle')}</h2>
               <p className="text-xs text-[#525252] mt-1 mb-5">
                 {t('store_noPartsDesc')}
@@ -195,7 +195,7 @@ export default function StorefrontPage() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 pb-stagger-grid">
                 {products.map((product) => (
                   <ProductCard key={product._id} product={product} />
                 ))}

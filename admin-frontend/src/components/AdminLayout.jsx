@@ -47,7 +47,7 @@ function SidebarContent({ admin, logout, onNavigate }) {
               end={end}
               onClick={onNavigate}
               className={({ isActive }) =>
-                `flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium border transition-colors ${
+                `flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium border transition-all duration-150 active:scale-[0.98] ${
                   isActive
                     ? 'bg-black text-white border-black font-semibold'
                     : 'bg-transparent text-[#1A1A1A] border-transparent hover:border-[#E5E5E5] hover:bg-white'
@@ -109,10 +109,10 @@ export default function AdminLayout({ children }) {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
           <div
-            className="fixed inset-0 bg-black/50"
+            className="fixed inset-0 bg-black/50 pb-modal-backdrop"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#F8F9FA] border-r border-[#E5E5E5] flex flex-col justify-between overflow-y-auto">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#F8F9FA] border-r border-[#E5E5E5] flex flex-col justify-between overflow-y-auto pb-drawer-left">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}

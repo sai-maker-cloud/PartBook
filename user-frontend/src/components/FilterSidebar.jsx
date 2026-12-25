@@ -185,8 +185,8 @@ export default function FilterSidebar({
       {/* Mobile / Tablet Slide-Over Drawer */}
       {open && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-          <aside className="relative z-10 w-80 max-w-[85vw] h-full bg-white shadow-2xl">
+          <div className="fixed inset-0 bg-black/50 pb-modal-backdrop" onClick={onClose} />
+          <aside className="relative z-10 w-80 max-w-[85vw] h-full bg-white shadow-2xl pb-drawer-left">
             {filterBody}
           </aside>
         </div>

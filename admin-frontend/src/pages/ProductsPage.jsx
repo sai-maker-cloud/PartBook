@@ -114,7 +114,7 @@ export default function ProductsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-page-enter">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Catalog Parts &amp; Camera Listing</h1>

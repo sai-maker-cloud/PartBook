@@ -29,7 +29,7 @@ export default function InventoryPage() {
   }, [loadData]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 pb-page-enter">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dynamic Inventory &amp; Restock</h1>
@@ -49,7 +49,7 @@ export default function InventoryPage() {
       </div>
 
       {errorMsg && (
-        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium flex items-center justify-between gap-2">
+        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium flex items-center justify-between gap-2 pb-slide-down">
           <span>{errorMsg}</span>
           <button type="button" onClick={loadData} className="underline font-semibold shrink-0">
             Retry
@@ -76,7 +76,7 @@ export default function InventoryPage() {
               return (
                 <tr
                   key={p._id}
-                  className={`border-b border-[#E5E5E5] last:border-b-0 ${isLow ? 'bg-[#F8F9FA]' : ''}`}
+                  className={`border-b border-[#E5E5E5] last:border-b-0 pb-row-hover ${isLow ? 'bg-[#F8F9FA]' : ''}`}
                 >
                   <td className="p-3 font-mono font-semibold">
                     {p.partNumber || p.oemNumber || p.sku}

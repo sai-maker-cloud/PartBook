@@ -50,7 +50,7 @@ export default function PartRequestsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-page-enter">
       <div className="border-b border-[#E5E5E5] pb-4">
         <h1 className="text-2xl font-bold tracking-tight">Unavailable Part Requests Manager</h1>
         <p className="text-xs text-[#525252]">
@@ -113,8 +113,8 @@ export default function PartRequestsPage() {
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <form onSubmit={handleSave} className="w-full max-w-md bg-white border border-black p-6 space-y-4 text-xs">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pb-modal-backdrop">
+          <form onSubmit={handleSave} className="w-full max-w-md bg-white border border-black p-6 space-y-4 text-xs pb-modal-panel">
             <h2 className="text-sm font-bold uppercase">Update Request — {editing.requestNumber}</h2>
             <div>
               <label className="block font-semibold mb-1">Status</label>

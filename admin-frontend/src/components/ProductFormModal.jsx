@@ -163,8 +163,8 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
   };
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/65 flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl bg-white border border-black max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-40 bg-black/65 flex items-center justify-center p-4 pb-modal-backdrop">
+      <div className="w-full max-w-3xl bg-white border border-black max-h-[92vh] overflow-y-auto pb-modal-panel">
         <div className="px-6 py-4 bg-black text-white flex items-center justify-between sticky top-0 z-10">
           <h2 className="text-sm font-bold uppercase tracking-wider">
             {initialProduct
@@ -177,7 +177,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {error && <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium">{error}</div>}
+          {error && <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium pb-slide-down">{error}</div>}
 
           {/* Dual Photo Input Section */}
           <div className="border border-[#E5E5E5] p-4 bg-[#F8F9FA] space-y-3">

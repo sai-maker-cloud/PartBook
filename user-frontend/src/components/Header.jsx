@@ -248,7 +248,7 @@ export default function Header({
       </form>
 
       {dropdownVisible && (
-        <div className="absolute left-0 right-0 top-11 bg-white border border-black shadow-xl z-50 max-h-[70vh] overflow-y-auto">
+        <div className="absolute left-0 right-0 top-11 bg-white border border-black shadow-xl z-50 max-h-[70vh] overflow-y-auto pb-dropdown">
           {searchLoading && suggestions.length === 0 && querySuggestions.length === 0 ? (
             <div className="px-4 py-3 text-xs text-[#525252]">
               {t('header_searchingParts', { query: trimmedInput })}
@@ -404,15 +404,15 @@ export default function Header({
               aria-label={t('common_language')}
               aria-expanded={langMenuOpen}
               title={t('common_language')}
-              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black bg-white"
+              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black bg-white transition-all duration-150 active:scale-[0.97]"
             >
               <Globe className="w-3.5 h-3.5 shrink-0" />
               <span className="sm:hidden">{activeLang.shortLabel}</span>
               <span className="hidden sm:inline">{activeLang.nativeLabel}</span>
-              <ChevronDown className="w-3 h-3" />
+              <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${langMenuOpen ? 'rotate-180' : ''}`} />
             </button>
             {langMenuOpen && (
-              <div className="absolute right-0 top-11 w-44 bg-white border border-black shadow-lg z-50">
+              <div className="absolute right-0 top-11 w-44 bg-white border border-black shadow-lg z-50 pb-dropdown">
                 <div className="px-3 py-1.5 bg-[#F8F9FA] border-b border-[#E5E5E5] text-[10px] font-bold uppercase tracking-wider text-[#525252]">
                   {t('common_language')}
                 </div>
@@ -466,7 +466,7 @@ export default function Header({
           <Link
             to="/request-part"
             title={t('header_requestPartTitle')}
-            className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
+            className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black transition-all duration-150 active:scale-[0.97]"
           >
             <Wrench className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{t('header_requestPart')}</span>
@@ -474,7 +474,7 @@ export default function Header({
 
           <Link
             to="/cart"
-            className="relative inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black"
+            className="relative inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 border border-[#E5E5E5] text-xs font-medium hover:border-black transition-all duration-150 active:scale-[0.97]"
           >
             <ShoppingBag className="w-4 h-4" />
             <span className="hidden sm:inline">{t('header_cart')}</span>
@@ -494,10 +494,10 @@ export default function Header({
                 <span className="hidden sm:inline max-w-[110px] truncate">
                   {user.fullName.split(' ')[0]}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${accountMenuOpen ? 'rotate-180' : ''}`} />
               </button>
               {accountMenuOpen && (
-                <div className="absolute right-0 top-11 w-56 bg-white border border-black shadow-lg z-50">
+                <div className="absolute right-0 top-11 w-56 bg-white border border-black shadow-lg z-50 pb-dropdown">
                   <div className="px-3.5 py-2.5 border-b border-[#E5E5E5] bg-[#F8F9FA]">
                     <p className="text-xs font-semibold truncate">{user.fullName}</p>
                     <p className="text-[11px] text-[#525252] truncate">{user.email}</p>
@@ -556,7 +556,7 @@ export default function Header({
 
       {/* Collapsible Vehicle Quick Compatibility Bar */}
       {vehicleOpen && onVehicleFilterChange && (
-        <div className="bg-[#F8F9FA] border-t border-[#E5E5E5]">
+        <div className="bg-[#F8F9FA] border-t border-[#E5E5E5] pb-slide-down">
           <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <span className="col-span-2 text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
               {t('header_vehCompatLabel')}

@@ -256,8 +256,8 @@ export default function AuthModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-black shadow-2xl max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pb-modal-backdrop">
+      <div className="w-full max-w-md bg-white border border-black shadow-2xl max-h-[92vh] overflow-y-auto pb-modal-panel">
         <div className="px-6 py-4 bg-black text-white flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider">
@@ -285,16 +285,17 @@ export default function AuthModal() {
 
         <div className="p-6">
           {error && (
-            <div className="mb-4 p-3 border border-black bg-[#F8F9FA] text-xs font-medium text-black">
+            <div className="mb-4 p-3 border border-black bg-[#F8F9FA] text-xs font-medium text-black pb-slide-down">
               {error}
             </div>
           )}
           {info && (
-            <div className="mb-4 p-3 border border-[#E5E5E5] bg-[#F8F9FA] text-xs text-[#1A1A1A]">
+            <div className="mb-4 p-3 border border-[#E5E5E5] bg-[#F8F9FA] text-xs text-[#1A1A1A] pb-slide-down">
               {info}
             </div>
           )}
 
+          <div key={step} className="pb-tab-panel">
           {step === 'auth' && (
             <>
               <div className="grid grid-cols-2 border border-black mb-5">
@@ -590,6 +591,7 @@ export default function AuthModal() {
               </button>
             </form>
           )}
+          </div>
         </div>
       </div>
     </div>

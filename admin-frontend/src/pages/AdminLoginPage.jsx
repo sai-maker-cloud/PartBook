@@ -24,7 +24,7 @@ export default function AdminLoginPage() {
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border border-black shadow-lg">
+      <div className="w-full max-w-md bg-white border border-black shadow-lg pb-modal-panel">
         <div className="p-6 bg-black text-white flex items-center gap-3">
           <div className="w-9 h-9 border border-white flex items-center justify-center">
             <Lock className="w-4 h-4" />
@@ -37,7 +37,7 @@ export default function AdminLoginPage() {
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium">{error}</div>
+            <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium pb-slide-down">{error}</div>
           )}
 
           <div>

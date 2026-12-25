@@ -58,7 +58,7 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 pb-page-enter">
       <div className="border-b border-[#E5E5E5] pb-4">
         <h1 className="text-2xl font-bold tracking-tight">Users &amp; Admin RBAC</h1>
         <p className="text-xs text-[#525252]">
@@ -67,7 +67,7 @@ export default function UsersPage() {
       </div>
 
       {errorMsg && (
-        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium">{errorMsg}</div>
+        <div className="p-3 border border-black bg-[#F8F9FA] text-xs font-medium pb-slide-down">{errorMsg}</div>
       )}
 
       <div className="border border-[#E5E5E5] overflow-x-auto">
@@ -83,7 +83,7 @@ export default function UsersPage() {
           </thead>
           <tbody>
             {users.map((u) => (
-              <tr key={u.id} className="border-b border-[#E5E5E5] last:border-b-0">
+              <tr key={u.id} className="border-b border-[#E5E5E5] last:border-b-0 pb-row-hover">
                 <td className="p-3">
                   <p className="font-semibold">{u.fullName}</p>
                 </td>

@@ -81,7 +81,7 @@ export default function RequestPartPage() {
     <div className="min-h-screen bg-white">
       <Header />
 
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 pb-page-enter">
         <div className="lg:col-span-7 border border-[#E5E5E5] p-6">
           <div className="flex items-center gap-2.5 border-b border-[#E5E5E5] pb-4 mb-5">
             <Wrench className="w-5 h-5" />
@@ -93,8 +93,8 @@ export default function RequestPartPage() {
             </div>
           </div>
 
-          {msg && <div className="mb-4 p-3 border border-black bg-[#F8F9FA] text-xs font-medium">{msg}</div>}
-          {error && <div className="mb-4 p-3 border border-black bg-white text-xs font-medium">{error}</div>}
+          {msg && <div className="mb-4 p-3 border border-black bg-[#F8F9FA] text-xs font-medium pb-slide-down">{msg}</div>}
+          {error && <div className="mb-4 p-3 border border-black bg-white text-xs font-medium pb-slide-down">{error}</div>}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
@@ -218,7 +218,7 @@ export default function RequestPartPage() {
           ) : (
             <div className="space-y-3">
               {requests.map((req) => (
-                <div key={req._id} className="border border-[#E5E5E5] p-4 text-xs space-y-2">
+                <div key={req._id} className="border border-[#E5E5E5] hover:border-black p-4 text-xs space-y-2 pb-card-hover">
                   <div className="flex items-center justify-between">
                     <span className="font-mono font-semibold">{req.requestNumber}</span>
                     <span className="px-2 py-0.5 border border-black font-semibold uppercase text-[10px]">

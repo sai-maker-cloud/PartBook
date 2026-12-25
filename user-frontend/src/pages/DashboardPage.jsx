@@ -181,7 +181,7 @@ export default function DashboardPage() {
     <div className="min-h-screen bg-white">
       <Header />
 
-      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
+      <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 pb-page-enter">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E5] pb-5 mb-6">
           <div>
             <h1 className="text-2xl font-bold">{user.fullName}</h1>
@@ -201,7 +201,7 @@ export default function DashboardPage() {
                 key={tabItem.id}
                 type="button"
                 onClick={() => setTab(tabItem.id)}
-                className={`px-3.5 py-2 text-xs font-semibold border whitespace-nowrap shrink-0 ${
+                className={`px-3.5 py-2 text-xs font-semibold border whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.97] ${
                   tab === tabItem.id
                     ? 'bg-black text-white border-black'
                     : 'bg-white text-black border-[#E5E5E5] hover:border-black'
@@ -214,15 +214,15 @@ export default function DashboardPage() {
         </div>
 
         {feedback && (
-          <div className="mb-5 p-3 border border-black bg-[#F8F9FA] text-xs font-medium">
+          <div className="mb-5 p-3 border border-black bg-[#F8F9FA] text-xs font-medium pb-slide-down">
             {feedback}
           </div>
         )}
 
         {tab === 'orders' && (
-          <div className="space-y-4">
+          <div className="space-y-4 pb-tab-panel">
             {loading ? (
-              <div className="border border-[#E5E5E5] h-40 bg-[#F8F9FA] animate-pulse" />
+              <div className="border border-[#E5E5E5] h-40 pb-skeleton" />
             ) : orders.length === 0 ? (
               <div className="border border-[#E5E5E5] p-10 text-center text-xs text-[#525252]">
                 {t('dash_noOrders')} <Link to="/" className="underline text-black font-semibold">{t('dash_browseParts')}</Link>.
@@ -347,7 +347,7 @@ export default function DashboardPage() {
         )}
 
         {tab === 'garage' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-tab-panel">
             <form onSubmit={handleAddVehicle} className="lg:col-span-5 border border-[#E5E5E5] p-5 space-y-3 self-start">
               <div className="flex items-center gap-2 border-b border-[#E5E5E5] pb-3">
                 <Car className="w-4 h-4" />
@@ -459,7 +459,7 @@ export default function DashboardPage() {
         )}
 
         {tab === 'requests' && (
-          <div className="space-y-3">
+          <div className="space-y-3 pb-tab-panel">
             {partRequests.length === 0 ? (
               <div className="border border-[#E5E5E5] p-8 text-center space-y-3">
                 <p className="text-xs text-[#525252]">{t('dash_noRequests')}</p>
@@ -506,7 +506,7 @@ export default function DashboardPage() {
         )}
 
         {tab === 'profile' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-tab-panel">
             <form onSubmit={handleProfileSave} className="lg:col-span-6 border border-[#E5E5E5] p-6 space-y-4">
               <h2 className="text-sm font-bold uppercase tracking-wider">{t('dash_primaryDetails')}</h2>
               <div>

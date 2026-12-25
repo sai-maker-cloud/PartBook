@@ -24,7 +24,7 @@ export default function OrdersPage() {
   }, [loadOrders]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-page-enter">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Order Management &amp; Fulfillment</h1>
@@ -46,7 +46,7 @@ export default function OrdersPage() {
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 text-xs font-semibold border ${
+              className={`px-3 py-1.5 text-xs font-semibold border transition-all duration-150 active:scale-[0.97] ${
                 statusFilter === st
                   ? 'bg-black text-white border-black'
                   : 'bg-white text-black border-[#E5E5E5] hover:border-black'
@@ -73,7 +73,7 @@ export default function OrdersPage() {
           </thead>
           <tbody>
             {orders.map((ord) => (
-              <tr key={ord.id} className="border-b border-[#E5E5E5] last:border-b-0">
+              <tr key={ord.id} className="border-b border-[#E5E5E5] last:border-b-0 pb-row-hover">
                 <td className="p-3">
                   <p className="font-mono font-bold">{ord.orderNumber}</p>
                   <p className="text-[#525252]">{ord.invoiceNumber}</p>

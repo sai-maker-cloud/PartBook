@@ -9,7 +9,7 @@ export default function OtpVerifyBanner() {
   if (!user || (user.isVerified && (user.address || user.shopAddress))) return null;
 
   return (
-    <div className="bg-black text-white border-b border-[#1A1A1A]">
+    <div className="bg-black text-white border-b border-[#1A1A1A] pb-slide-down">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
@@ -20,7 +20,7 @@ export default function OtpVerifyBanner() {
         <button
           type="button"
           onClick={() => openAuthModal('login')}
-          className="px-3 py-1 bg-white text-black font-semibold hover:bg-[#E5E5E5]"
+          className="px-3 py-1 bg-white text-black font-semibold hover:bg-[#E5E5E5] transition-colors duration-150 active:scale-[0.97]"
         >
           {t('banner_completeVerification')}
         </button>
