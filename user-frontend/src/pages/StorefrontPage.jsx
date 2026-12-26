@@ -307,56 +307,67 @@ export default function StorefrontPage() {
         onVehicleFilterChange={(veh) => handleFilterChange({ ...filters, ...veh, page: 1 })}
       />
 
-      {/* Signature Diagonal Orange + Charcoal + Off-White Hero Banner */}
+      {/* Signature Diagonal Orange + Charcoal + Off-White Hero Banner (Same geometry on Mobile & PC) */}
       {showHero && (
-        <section className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-page-enter">
-          <div className="relative overflow-hidden rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] shadow-sm min-h-[340px] lg:min-h-[410px] grid grid-cols-1 md:grid-cols-12">
-            {/* Layered diagonal orange backdrop */}
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-3 sm:pt-6 pb-page-enter">
+          <div className="relative overflow-hidden rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] shadow-sm md:min-h-[340px] lg:min-h-[410px] grid grid-cols-1 md:grid-cols-12">
+            {/* Desktop diagonal orange slab */}
             <div className="hidden md:block absolute inset-y-0 left-0 w-[68%] bg-[#F97316] pb-hero-slant pb-diag-reveal" />
             <div className="hidden md:block absolute inset-y-0 left-0 w-[44%] bg-[#EA580C]/45 pb-hero-slant-inner pointer-events-none" />
-            <div className="md:hidden absolute inset-0 bg-gradient-to-br from-[#F97316] via-[#F97316] to-[#EA580C]" />
 
-            {/* Subtle vertical display watermark echoing reference */}
+            {/* Subtle vertical display watermark matching reference on both mobile & PC */}
             <span
               aria-hidden="true"
-              className="hidden lg:block pb-vertical-label absolute left-5 top-1/2 -translate-y-1/2 text-white/15 font-black text-3xl xl:text-4xl leading-none tracking-[0.18em] uppercase select-none pointer-events-none"
+              className="hidden lg:block pb-vertical-label absolute left-5 top-1/2 -translate-y-1/2 text-white/15 font-black text-3xl xl:text-4xl leading-none tracking-[0.18em] uppercase select-none pointer-events-none z-10"
             >
               PARTBOOK
             </span>
 
-            {/* Left Headline & CTAs */}
-            <div className="relative z-10 md:col-span-7 flex flex-col justify-center px-6 py-8 sm:px-10 lg:pl-24 lg:pr-10 text-white">
-              <span className="inline-flex items-center gap-2 self-start px-3.5 py-1 rounded-full bg-[#18181B]/25 border border-white/25 text-[11px] font-bold uppercase tracking-[0.18em] backdrop-blur-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                {t('store_badge')}
+            {/* Left / Top Headline & CTAs with matching diagonal orange slice on mobile */}
+            <div className="relative z-10 md:col-span-7 flex flex-col justify-center px-5 pt-7 pb-14 sm:px-10 md:py-8 lg:pl-24 lg:pr-10 text-white">
+              {/* Mobile diagonal orange slab so mobile mirrors PC's angled orange + #FAFAFA contrast */}
+              <div className="md:hidden absolute inset-0 bg-[#F97316] pb-hero-slant-mobile pointer-events-none" />
+              <div className="md:hidden absolute inset-0 bg-[#EA580C]/40 pb-hero-slant-inner-mobile pointer-events-none" />
+              <span
+                aria-hidden="true"
+                className="md:hidden pb-vertical-label absolute right-2 top-6 text-white/15 font-black text-xl leading-none tracking-[0.2em] uppercase select-none pointer-events-none"
+              >
+                PARTBOOK
               </span>
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.08] mt-4">
-                {t('store_heroTitle')}
-              </h1>
-              <p className="text-xs sm:text-sm lg:text-base text-orange-50/95 mt-3 max-w-xl leading-relaxed">
-                {t('store_heroSubtitle')}
-              </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={scrollToCatalog}
-                  className="inline-flex items-center gap-2 rounded-full bg-white text-[#18181B] px-6 py-2.5 text-sm font-bold border border-white hover:bg-[#18181B] hover:text-white hover:border-[#18181B] transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97] shadow-lg"
-                >
-                  <span>{t('store_browseCatalog')}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <Link
-                  to="/request-part"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#18181B] text-[#FAFAFA] px-5 py-2.5 text-xs sm:text-sm font-semibold border border-[#18181B] hover:bg-white hover:text-[#18181B] hover:border-white transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97]"
-                >
-                  <span>{t('store_cantFindCta')}</span>
-                </Link>
+              <div className="relative z-10">
+                <span className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-[#18181B]/25 border border-white/25 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.18em] backdrop-blur-sm">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                  {t('store_badge')}
+                </span>
+                <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.1] mt-3 sm:mt-4 pr-5 md:pr-0">
+                  {t('store_heroTitle')}
+                </h1>
+                <p className="text-xs sm:text-sm lg:text-base text-orange-50/95 mt-2.5 sm:mt-3 max-w-xl leading-relaxed">
+                  {t('store_heroSubtitle')}
+                </p>
+
+                <div className="mt-5 sm:mt-6 flex flex-wrap items-center gap-2.5 sm:gap-3">
+                  <button
+                    type="button"
+                    onClick={scrollToCatalog}
+                    className="inline-flex items-center gap-2 rounded-full bg-white text-[#18181B] px-5 sm:px-6 py-2 sm:py-2.5 text-xs sm:text-sm font-bold border border-white hover:bg-[#18181B] hover:text-white hover:border-[#18181B] transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97] shadow-lg"
+                  >
+                    <span>{t('store_browseCatalog')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  </button>
+                  <Link
+                    to="/request-part"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#18181B] text-[#FAFAFA] px-4 sm:px-5 py-2 sm:py-2.5 text-[11px] sm:text-sm font-semibold border border-[#18181B] hover:bg-white hover:text-[#18181B] hover:border-white transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97]"
+                  >
+                    <span>{t('store_cantFindCta')}</span>
+                  </Link>
+                </div>
               </div>
             </div>
 
-            {/* Right Featured Product / Trust Showcase */}
-            <div className="relative z-10 md:col-span-5 flex items-center justify-center px-6 pb-8 md:py-8 lg:pr-12">
+            {/* Right / Bottom Featured Product sitting cleanly on #FAFAFA contrast zone */}
+            <div className="relative z-10 md:col-span-5 flex items-center justify-center px-5 -mt-6 pb-6 sm:px-6 md:mt-0 md:py-8 lg:pr-12">
               <HeroFeaturedPart
                 product={featuredProduct}
                 pool={heroPool}
@@ -382,7 +393,7 @@ export default function StorefrontPage() {
                   key={key}
                   type="button"
                   onClick={() => jumpToCategory(key)}
-                  className="group relative overflow-hidden rounded-2xl bg-white border border-[#E4E4E7] hover:border-[#F97316] p-5 text-left flex items-center justify-between gap-4 pb-card-hover min-h-[140px]"
+                  className="group relative overflow-hidden rounded-2xl bg-white border border-[#E4E4E7] hover:border-[#F97316] p-4 sm:p-5 text-left flex items-center justify-between gap-3 sm:gap-4 pb-card-hover min-h-[124px] sm:min-h-[140px]"
                 >
                   {/* Diagonal accent background */}
                   <div
@@ -484,9 +495,9 @@ export default function StorefrontPage() {
 
             {/* Grid */}
             {loading ? (
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
                 {Array.from({ length: 8 }).map((_, idx) => (
-                  <div key={idx} className="border border-[#E4E4E7] rounded-2xl h-80 pb-skeleton" />
+                  <div key={idx} className="border border-[#E4E4E7] rounded-2xl h-64 sm:h-80 pb-skeleton" />
                 ))}
               </div>
             ) : products.length === 0 ? (
@@ -510,7 +521,7 @@ export default function StorefrontPage() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 pb-stagger-grid">
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 pb-stagger-grid">
                   {products.map((product) => (
                     <ProductCard key={product._id} product={product} />
                   ))}

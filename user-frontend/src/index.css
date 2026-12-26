@@ -182,8 +182,20 @@
 .pb-hero-slant-inner {
   clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
 }
+.pb-hero-slant-mobile {
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%);
+}
+.pb-hero-slant-inner-mobile {
+  clip-path: polygon(0 0, 100% 0, 100% 70%, 0 92%);
+}
 .pb-detail-slant {
   clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
+}
+.pb-detail-slant-mobile {
+  clip-path: polygon(0 0, 100% 0, 100% 86%, 0 100%);
+}
+.pb-detail-slant-inner-mobile {
+  clip-path: polygon(0 0, 100% 0, 100% 66%, 0 88%);
 }
 .pb-cat-slant {
   clip-path: polygon(28% 0, 100% 0, 100% 100%, 0 100%);
@@ -235,20 +247,22 @@
   box-shadow: 0 18px 34px -18px rgba(24, 24, 27, 0.25);
 }
 
-.pb-btn-primary {
-  @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-[#F97316] text-white px-5 py-2 text-sm font-semibold border border-[#F97316] transition-all duration-200 hover:bg-[#EA580C] hover:border-[#EA580C] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-10px_rgba(249,115,22,0.65)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
-}
+@layer components {
+  .pb-btn-primary {
+    @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-[#F97316] text-white px-5 py-2 text-sm font-semibold border border-[#F97316] transition-all duration-200 hover:bg-[#EA580C] hover:border-[#EA580C] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-10px_rgba(249,115,22,0.65)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
+  }
 
-.pb-btn-secondary {
-  @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-white text-[#18181B] px-5 py-2 text-sm font-semibold border border-[#18181B] transition-all duration-200 hover:bg-[#18181B] hover:text-[#FAFAFA] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-12px_rgba(24,24,27,0.45)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
-}
+  .pb-btn-secondary {
+    @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-white text-[#18181B] px-5 py-2 text-sm font-semibold border border-[#18181B] transition-all duration-200 hover:bg-[#18181B] hover:text-[#FAFAFA] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-12px_rgba(24,24,27,0.45)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
+  }
 
-.pb-btn-dark {
-  @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-[#18181B] text-[#FAFAFA] px-5 py-2 text-sm font-semibold border border-[#18181B] transition-all duration-200 hover:bg-[#F97316] hover:border-[#F97316] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-10px_rgba(249,115,22,0.55)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
-}
+  .pb-btn-dark {
+    @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-[#18181B] text-[#FAFAFA] px-5 py-2 text-sm font-semibold border border-[#18181B] transition-all duration-200 hover:bg-[#F97316] hover:border-[#F97316] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-10px_rgba(249,115,22,0.55)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
+  }
 
-.pb-input {
-  @apply w-full bg-[#FAFAFA] text-[#18181B] rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-base sm:text-sm placeholder:text-[#71717A] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#F97316] focus:shadow-[0_0_0_3px_rgba(249,115,22,0.16)];
+  .pb-input {
+    @apply w-full bg-[#FAFAFA] text-[#18181B] rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-base sm:text-sm placeholder:text-[#71717A] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#F97316] focus:shadow-[0_0_0_3px_rgba(249,115,22,0.16)];
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

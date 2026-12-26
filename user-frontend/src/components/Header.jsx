@@ -377,33 +377,36 @@ export default function Header({
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#E4E4E7]">
       {/* Thin Charcoal Top Utility Strip (inspired by reference header) */}
-      <div className="bg-[#18181B] text-[#FAFAFA] text-[11px]">
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-8 flex items-center justify-between gap-3">
-          <p className="truncate font-medium">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#F97316] mr-2 align-middle" />
+      <div className="bg-[#18181B] text-[#FAFAFA] text-[10px] sm:text-[11px]">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-8 flex items-center justify-between gap-2">
+          <p className="truncate font-medium min-w-0">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#F97316] mr-1.5 sm:mr-2 align-middle" />
             {t('store_topStrip')}
           </p>
-          <div className="hidden sm:flex items-center gap-4 shrink-0 text-[#D4D4D8]">
-            <Link to="/request-part" className="hover:text-[#F97316] transition-colors">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0 text-[#D4D4D8]">
+            <Link to="/request-part" className="hover:text-[#F97316] transition-colors whitespace-nowrap">
               {t('header_requestPart')}
             </Link>
             <span className="text-[#3F3F46]">|</span>
-            <Link to="/dashboard" className="hover:text-[#F97316] transition-colors">
+            <Link to="/dashboard" className="hidden sm:inline hover:text-[#F97316] transition-colors whitespace-nowrap">
               {t('footer_trackOrders')}
+            </Link>
+            <Link to="/dashboard" className="sm:hidden hover:text-[#F97316] transition-colors whitespace-nowrap">
+              {t('header_ordersShort')}
             </Link>
           </div>
         </div>
       </div>
 
       {/* Row 1: Brand, Pill Search, Action Controls */}
-      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4">
-        <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-          <div className="relative w-9 h-9 rounded-xl bg-[#18181B] text-[#FAFAFA] flex items-center justify-center font-extrabold text-sm tracking-tight overflow-hidden transition-transform duration-200 group-hover:scale-105">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
+        <Link to="/" className="flex items-center gap-1.5 sm:gap-2 shrink-0 group">
+          <div className="relative w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-[#18181B] text-[#FAFAFA] flex items-center justify-center font-extrabold text-[11px] sm:text-sm tracking-tight overflow-hidden transition-transform duration-200 group-hover:scale-105">
             <span className="absolute -right-2 -top-2 w-5 h-5 bg-[#F97316] rotate-45" />
             <span className="relative z-10">PB</span>
           </div>
           <div className="leading-none">
-            <span className="font-extrabold text-base sm:text-lg tracking-tight text-[#18181B]">
+            <span className="font-extrabold text-[13px] sm:text-lg tracking-tight text-[#18181B]">
               PART<span className="text-[#F97316]">BOOK</span>
             </span>
             <span className="hidden sm:block text-[10px] font-semibold uppercase tracking-[0.18em] text-[#52525B]">
@@ -416,7 +419,7 @@ export default function Header({
         <div className="hidden md:block flex-1 max-w-2xl">{renderSearchBox(desktopSearchRef)}</div>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {/* Language Switcher */}
           <div ref={langMenuRef} className="relative">
             <button
@@ -425,12 +428,12 @@ export default function Header({
               aria-label={t('common_language')}
               aria-expanded={langMenuOpen}
               title={t('common_language')}
-              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 rounded-full border border-[#E4E4E7] text-xs font-semibold text-[#18181B] hover:border-[#F97316] hover:text-[#F97316] bg-[#FAFAFA] transition-all duration-150 active:scale-[0.97]"
+              className="inline-flex items-center gap-0.5 sm:gap-1.5 h-8 sm:h-10 px-1.5 sm:px-3 rounded-full border border-[#E4E4E7] text-[10px] sm:text-xs font-semibold text-[#18181B] hover:border-[#F97316] hover:text-[#F97316] bg-[#FAFAFA] transition-all duration-150 active:scale-[0.97]"
             >
-              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <Globe className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
               <span className="sm:hidden">{activeLang.shortLabel}</span>
               <span className="hidden sm:inline">{activeLang.nativeLabel}</span>
-              <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${langMenuOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-2.5 h-2.5 sm:w-3 sm:h-3 transition-transform duration-200 ${langMenuOpen ? 'rotate-180' : ''}`} />
             </button>
             {langMenuOpen && (
               <div className="absolute right-0 top-12 w-44 bg-white border border-[#E4E4E7] rounded-2xl shadow-xl z-50 overflow-hidden pb-dropdown">
@@ -469,13 +472,13 @@ export default function Header({
               type="button"
               onClick={() => setVehicleOpen((v) => !v)}
               title={t('header_vehicleTitle')}
-              className={`inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 rounded-full border text-xs font-semibold transition-all duration-150 active:scale-[0.97] ${
+              className={`inline-flex items-center gap-1.5 h-8 sm:h-10 px-1.5 sm:px-3 rounded-full border text-xs font-semibold transition-all duration-150 active:scale-[0.97] ${
                 vehicleOpen || vehicleFilter?.make
                   ? 'border-[#F97316] bg-[#FFF7ED] text-[#F97316]'
                   : 'border-[#E4E4E7] bg-[#FAFAFA] text-[#18181B] hover:border-[#F97316]'
               }`}
             >
-              <Car className="w-4 h-4" />
+              <Car className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="hidden lg:inline">
                 {vehicleFilter?.make
                   ? `${vehicleFilter.make} ${vehicleFilter.model || ''}`.trim()
@@ -487,7 +490,7 @@ export default function Header({
           <Link
             to="/request-part"
             title={t('header_requestPartTitle')}
-            className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 rounded-full border border-[#E4E4E7] bg-[#FAFAFA] text-[#18181B] text-xs font-semibold hover:border-[#F97316] hover:text-[#F97316] transition-all duration-150 active:scale-[0.97]"
+            className="hidden sm:inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 rounded-full border border-[#E4E4E7] bg-[#FAFAFA] text-[#18181B] text-xs font-semibold hover:border-[#F97316] hover:text-[#F97316] transition-all duration-150 active:scale-[0.97]"
           >
             <Wrench className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">{t('header_requestPart')}</span>
@@ -495,11 +498,11 @@ export default function Header({
 
           <Link
             to="/cart"
-            className="relative inline-flex items-center gap-1.5 h-9 sm:h-10 px-3 rounded-full border border-[#E4E4E7] bg-[#FAFAFA] text-[#18181B] text-xs font-semibold hover:border-[#F97316] transition-all duration-150 active:scale-[0.97]"
+            className="relative inline-flex items-center gap-1 sm:gap-1.5 h-8 sm:h-10 px-1.5 sm:px-3 rounded-full border border-[#E4E4E7] bg-[#FAFAFA] text-[#18181B] text-xs font-semibold hover:border-[#F97316] transition-all duration-150 active:scale-[0.97]"
           >
-            <ShoppingBag className="w-4 h-4" />
+            <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span className="hidden sm:inline">{t('header_cart')}</span>
-            <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#F97316] text-white text-[11px] font-bold">
+            <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] sm:min-w-[20px] sm:h-5 px-1 sm:px-1.5 rounded-full bg-[#F97316] text-white text-[10px] sm:text-[11px] font-bold">
               {itemCount}
             </span>
           </Link>
@@ -509,13 +512,13 @@ export default function Header({
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-1 sm:gap-1.5 h-9 sm:h-10 px-3.5 rounded-full bg-[#18181B] text-[#FAFAFA] text-xs font-semibold hover:bg-[#F97316] transition-all duration-150 active:scale-[0.97]"
+                className="inline-flex items-center gap-1 sm:gap-1.5 h-8 sm:h-10 px-2 sm:px-3.5 rounded-full bg-[#18181B] text-[#FAFAFA] text-xs font-semibold hover:bg-[#F97316] transition-all duration-150 active:scale-[0.97]"
               >
                 <User className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline max-w-[100px] truncate">
                   {user.fullName.split(' ')[0]}
                 </span>
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${accountMenuOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`w-3 h-3 sm:w-3.5 sm:h-3.5 transition-transform duration-200 ${accountMenuOpen ? 'rotate-180' : ''}`} />
               </button>
               {accountMenuOpen && (
                 <div className="absolute right-0 top-12 w-56 bg-white border border-[#E4E4E7] rounded-2xl shadow-xl z-50 overflow-hidden pb-dropdown">
@@ -564,7 +567,7 @@ export default function Header({
             <button
               type="button"
               onClick={() => openAuthModal('login')}
-              className="h-9 sm:h-10 px-4 rounded-full bg-[#18181B] text-[#FAFAFA] text-xs font-semibold hover:bg-[#F97316] transition-all duration-150 active:scale-[0.97]"
+              className="h-8 sm:h-10 px-2.5 sm:px-4 rounded-full bg-[#18181B] text-[#FAFAFA] text-[10px] sm:text-xs font-semibold hover:bg-[#F97316] transition-all duration-150 active:scale-[0.97] whitespace-nowrap"
             >
               {t('common_signIn')}
             </button>

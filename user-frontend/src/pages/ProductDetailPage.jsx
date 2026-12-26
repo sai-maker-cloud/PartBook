@@ -129,14 +129,16 @@ export default function ProductDetailPage() {
           <div className="space-y-8">
             {/* Reference Image 1 Inspired Diagonal Split Product Showcase */}
             <div className="relative overflow-hidden rounded-3xl bg-white border border-[#E4E4E7] shadow-sm grid grid-cols-1 lg:grid-cols-12">
-              {/* Diagonal Orange Left Backdrop */}
-              <div className="relative lg:col-span-6 p-6 sm:p-10 flex flex-col items-center justify-center bg-[#F97316] lg:bg-transparent">
+              {/* Diagonal Orange Left/Top Backdrop (Same geometry on Mobile & PC) */}
+              <div className="relative lg:col-span-6 p-6 pb-12 sm:p-10 flex flex-col items-center justify-center">
                 <div className="hidden lg:block absolute inset-0 bg-[#F97316] pb-detail-slant pb-diag-reveal" />
                 <div className="hidden lg:block absolute inset-y-0 left-0 w-[60%] bg-[#EA580C]/35 pb-detail-slant pointer-events-none" />
+                <div className="lg:hidden absolute inset-0 bg-[#F97316] pb-detail-slant-mobile pointer-events-none" />
+                <div className="lg:hidden absolute inset-0 bg-[#EA580C]/35 pb-detail-slant-inner-mobile pointer-events-none" />
 
                 <span
                   aria-hidden="true"
-                  className="hidden sm:block pb-vertical-label absolute left-4 top-1/2 -translate-y-1/2 text-white/20 font-black text-4xl tracking-[0.14em] uppercase select-none pointer-events-none z-10"
+                  className="pb-vertical-label absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 text-white/20 font-black text-2xl sm:text-3xl lg:text-4xl leading-none tracking-[0.14em] uppercase select-none pointer-events-none z-10"
                 >
                   {product.brand}
                 </span>
