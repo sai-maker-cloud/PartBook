@@ -18,7 +18,7 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <CartProvider>
-            <div className="min-h-screen flex flex-col bg-white text-black">
+            <div className="min-h-screen flex flex-col bg-[#FAFAFA] text-[#18181B]">
               <OtpVerifyBanner />
               <div className="flex-1">
                 <Routes>

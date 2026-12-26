@@ -256,9 +256,9 @@ export default function AuthModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 pb-modal-backdrop">
-      <div className="w-full max-w-md bg-white border border-black shadow-2xl max-h-[92vh] overflow-y-auto pb-modal-panel">
-        <div className="px-6 py-4 bg-black text-white flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-[#18181B]/65 backdrop-blur-sm flex items-center justify-center p-4 pb-modal-backdrop">
+      <div className="w-full max-w-md bg-white border border-[#E4E4E7] rounded-3xl overflow-hidden shadow-2xl max-h-[92vh] overflow-y-auto pb-modal-panel">
+        <div className="px-6 py-4 bg-[#18181B] text-[#FAFAFA] border-b-4 border-[#F97316] flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider">
               {step === 'otp'
@@ -277,7 +277,7 @@ export default function AuthModal() {
             type="button"
             onClick={closeAuthModal}
             aria-label={t('auth_closeAria')}
-            className="text-white hover:text-[#A3A3A3]"
+            className="text-[#FAFAFA] hover:text-[#F97316] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -285,12 +285,12 @@ export default function AuthModal() {
 
         <div className="p-6">
           {error && (
-            <div className="mb-4 p-3 border border-black bg-[#F8F9FA] text-xs font-medium text-black pb-slide-down">
+            <div className="mb-4 p-3 border border-[#F97316] bg-[#FFF7ED] rounded-xl text-xs font-medium text-[#18181B] pb-slide-down">
               {error}
             </div>
           )}
           {info && (
-            <div className="mb-4 p-3 border border-[#E5E5E5] bg-[#F8F9FA] text-xs text-[#1A1A1A] pb-slide-down">
+            <div className="mb-4 p-3 border border-[#E4E4E7] bg-[#FAFAFA] rounded-xl text-xs text-[#18181B] pb-slide-down">
               {info}
             </div>
           )}
@@ -298,12 +298,12 @@ export default function AuthModal() {
           <div key={step} className="pb-tab-panel">
           {step === 'auth' && (
             <>
-              <div className="grid grid-cols-2 border border-black mb-5">
+              <div className="grid grid-cols-2 rounded-full bg-[#FAFAFA] border border-[#E4E4E7] p-1 mb-5">
                 <button
                   type="button"
                   onClick={() => setAuthModalTab('login')}
-                  className={`py-2 text-xs font-semibold uppercase ${
-                    authModalTab === 'login' ? 'bg-black text-white' : 'bg-white text-black'
+                  className={`py-2 rounded-full text-xs font-bold uppercase transition-all duration-150 ${
+                    authModalTab === 'login' ? 'bg-[#18181B] text-[#FAFAFA] shadow-sm' : 'text-[#52525B] hover:text-[#18181B]'
                   }`}
                 >
                   {t('auth_tabSignIn')}
@@ -311,8 +311,8 @@ export default function AuthModal() {
                 <button
                   type="button"
                   onClick={() => setAuthModalTab('register')}
-                  className={`py-2 text-xs font-semibold uppercase ${
-                    authModalTab === 'register' ? 'bg-black text-white' : 'bg-white text-black'
+                  className={`py-2 rounded-full text-xs font-bold uppercase transition-all duration-150 ${
+                    authModalTab === 'register' ? 'bg-[#18181B] text-[#FAFAFA] shadow-sm' : 'text-[#52525B] hover:text-[#18181B]'
                   }`}
                 >
                   {t('auth_tabRegister')}

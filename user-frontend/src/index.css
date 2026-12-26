@@ -3,10 +3,19 @@
 @tailwind utilities;
 
 :root {
+  --pb-ink: #18181b;
+  --pb-ink-soft: #27272a;
+  --pb-accent: #f97316;
+  --pb-accent-hover: #ea580c;
+  --pb-accent-soft: #fff7ed;
+  --pb-surface: #fafafa;
+  --pb-card: #ffffff;
+  --pb-border: #e4e4e7;
+  --pb-muted: #52525b;
   --pb-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --pb-duration-fast: 160ms;
   --pb-duration-base: 240ms;
-  --pb-duration-enter: 340ms;
+  --pb-duration-enter: 380ms;
 }
 
 @layer base {
@@ -17,9 +26,14 @@
   html,
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #ffffff;
-    color: #000000;
+    background-color: #fafafa;
+    color: #18181b;
     overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: #f97316;
+    color: #ffffff;
   }
 }
 
@@ -43,7 +57,7 @@
 @keyframes pb-fade-up {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -54,7 +68,7 @@
 @keyframes pb-scale-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    transform: translateY(10px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -90,6 +104,27 @@
   }
   to {
     transform: translateX(0);
+  }
+}
+
+@keyframes pb-diag-reveal {
+  from {
+    opacity: 0.4;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pb-float-gentle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(-1deg);
   }
 }
 
@@ -131,8 +166,35 @@
   animation: pb-slide-in-left 260ms var(--pb-ease) both;
 }
 
+.pb-diag-reveal {
+  animation: pb-diag-reveal 520ms var(--pb-ease) both;
+}
+
+.pb-float-gentle {
+  animation: pb-float-gentle 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Signature diagonal split geometries inspired by reference layout */
+.pb-hero-slant {
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+}
+.pb-hero-slant-inner {
+  clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%);
+}
+.pb-detail-slant {
+  clip-path: polygon(0 0, 100% 0, 82% 100%, 0 100%);
+}
+.pb-cat-slant {
+  clip-path: polygon(28% 0, 100% 0, 100% 100%, 0 100%);
+}
+.pb-vertical-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
 .pb-skeleton {
-  background: linear-gradient(90deg, #f8f9fa 25%, #ececec 50%, #f8f9fa 75%);
+  background: linear-gradient(90deg, #fafafa 25%, #e4e4e7 50%, #fafafa 75%);
   background-size: 200% 100%;
   animation: pb-shimmer 1.4s ease-in-out infinite;
 }
@@ -141,25 +203,25 @@
   animation: pb-fade-up var(--pb-duration-enter) var(--pb-ease) both;
 }
 .pb-stagger-grid > *:nth-child(2) {
-  animation-delay: 40ms;
+  animation-delay: 45ms;
 }
 .pb-stagger-grid > *:nth-child(3) {
-  animation-delay: 80ms;
+  animation-delay: 90ms;
 }
 .pb-stagger-grid > *:nth-child(4) {
-  animation-delay: 120ms;
+  animation-delay: 135ms;
 }
 .pb-stagger-grid > *:nth-child(5) {
-  animation-delay: 160ms;
+  animation-delay: 180ms;
 }
 .pb-stagger-grid > *:nth-child(6) {
-  animation-delay: 200ms;
+  animation-delay: 225ms;
 }
 .pb-stagger-grid > *:nth-child(7) {
-  animation-delay: 240ms;
+  animation-delay: 270ms;
 }
 .pb-stagger-grid > *:nth-child(n + 8) {
-  animation-delay: 280ms;
+  animation-delay: 300ms;
 }
 
 .pb-card-hover {
@@ -169,20 +231,24 @@
   will-change: transform;
 }
 .pb-card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 24px -14px rgba(0, 0, 0, 0.22);
+  transform: translateY(-4px);
+  box-shadow: 0 18px 34px -18px rgba(24, 24, 27, 0.25);
 }
 
 .pb-btn-primary {
-  @apply inline-flex items-center justify-center min-h-[40px] bg-black text-white px-4 py-2 text-sm font-medium border border-black transition-all duration-150 hover:bg-[#1A1A1A] hover:-translate-y-[1px] hover:shadow-[0_6px_14px_-8px_rgba(0,0,0,0.45)] active:translate-y-0 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
+  @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-[#F97316] text-white px-5 py-2 text-sm font-semibold border border-[#F97316] transition-all duration-200 hover:bg-[#EA580C] hover:border-[#EA580C] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-10px_rgba(249,115,22,0.65)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
 }
 
 .pb-btn-secondary {
-  @apply inline-flex items-center justify-center min-h-[40px] bg-white text-black px-4 py-2 text-sm font-medium border border-black transition-all duration-150 hover:bg-[#F8F9FA] hover:-translate-y-[1px] hover:shadow-[0_6px_14px_-10px_rgba(0,0,0,0.3)] active:translate-y-0 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
+  @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-white text-[#18181B] px-5 py-2 text-sm font-semibold border border-[#18181B] transition-all duration-200 hover:bg-[#18181B] hover:text-[#FAFAFA] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-12px_rgba(24,24,27,0.45)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
+}
+
+.pb-btn-dark {
+  @apply inline-flex items-center justify-center min-h-[40px] rounded-full bg-[#18181B] text-[#FAFAFA] px-5 py-2 text-sm font-semibold border border-[#18181B] transition-all duration-200 hover:bg-[#F97316] hover:border-[#F97316] hover:-translate-y-[1px] hover:shadow-[0_10px_22px_-10px_rgba(249,115,22,0.55)] active:translate-y-0 active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none;
 }
 
 .pb-input {
-  @apply w-full bg-white text-black border border-[#E5E5E5] px-3 py-2 text-base sm:text-sm placeholder:text-[#A3A3A3] transition-all duration-150 focus:outline-none focus:border-black focus:shadow-[0_0_0_1px_#000000];
+  @apply w-full bg-[#FAFAFA] text-[#18181B] rounded-xl border border-[#E4E4E7] px-3.5 py-2.5 text-base sm:text-sm placeholder:text-[#71717A] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#F97316] focus:shadow-[0_0_0_3px_rgba(249,115,22,0.16)];
 }
 
 @media (prefers-reduced-motion: reduce) {

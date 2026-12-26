@@ -32,21 +32,26 @@ export default function FilterSidebar({
   const makes = facets?.vehicleMakes || [];
 
   const filterBody = (
-    <div className="bg-white border border-[#E5E5E5] h-full lg:h-auto flex flex-col">
-      <div className="px-4 py-3 border-b border-[#E5E5E5] bg-[#F8F9FA] flex items-center justify-between shrink-0">
+    <div className="bg-white border border-[#E4E4E7] lg:rounded-2xl overflow-hidden h-full lg:h-auto flex flex-col shadow-sm">
+      <div className="px-4 py-3.5 border-b border-[#E4E4E7] bg-[#18181B] text-[#FAFAFA] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <SlidersHorizontal className="w-4 h-4" />
+          <SlidersHorizontal className="w-4 h-4 text-[#F97316]" />
           <span className="text-xs font-bold uppercase tracking-wider">{t('filter_title')}</span>
         </div>
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onReset}
-            className="text-[11px] font-medium underline text-[#525252] hover:text-black"
+            className="text-[11px] font-semibold text-[#F97316] hover:text-[#FB923C] transition-colors"
           >
             {t('common_reset')}
           </button>
-          <button type="button" onClick={onClose} className="lg:hidden p-1" aria-label="Close filters">
+          <button
+            type="button"
+            onClick={onClose}
+            className="lg:hidden p-1 text-[#FAFAFA] hover:text-[#F97316]"
+            aria-label="Close filters"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -54,7 +59,7 @@ export default function FilterSidebar({
 
       <div className="p-4 space-y-5 text-xs overflow-y-auto flex-1">
         <div>
-          <label className="block font-semibold uppercase tracking-wider text-[11px] text-[#525252] mb-2">
+          <label className="block font-bold uppercase tracking-wider text-[11px] text-[#52525B] mb-2">
             {t('filter_category')}
           </label>
           <select
@@ -72,7 +77,7 @@ export default function FilterSidebar({
         </div>
 
         <div>
-          <label className="block font-semibold uppercase tracking-wider text-[11px] text-[#525252] mb-2">
+          <label className="block font-bold uppercase tracking-wider text-[11px] text-[#52525B] mb-2">
             {t('filter_brand')}
           </label>
           <select
@@ -89,8 +94,8 @@ export default function FilterSidebar({
           </select>
         </div>
 
-        <div className="space-y-2 pt-2 border-t border-[#E5E5E5]">
-          <label className="block font-semibold uppercase tracking-wider text-[11px] text-[#525252]">
+        <div className="space-y-2 pt-3 border-t border-[#E4E4E7]">
+          <label className="block font-bold uppercase tracking-wider text-[11px] text-[#52525B]">
             {t('filter_vehicleSection')}
           </label>
           <select
@@ -121,8 +126,8 @@ export default function FilterSidebar({
           />
         </div>
 
-        <div className="space-y-2 pt-2 border-t border-[#E5E5E5]">
-          <label className="block font-semibold uppercase tracking-wider text-[11px] text-[#525252]">
+        <div className="space-y-2 pt-3 border-t border-[#E4E4E7]">
+          <label className="block font-bold uppercase tracking-wider text-[11px] text-[#52525B]">
             {t('filter_priceRange')}
           </label>
           <div className="grid grid-cols-2 gap-2">
@@ -145,8 +150,8 @@ export default function FilterSidebar({
           </div>
         </div>
 
-        <div className="space-y-1.5 pt-2 border-t border-[#E5E5E5]">
-          <label className="block font-semibold uppercase tracking-wider text-[11px] text-[#525252] mb-1">
+        <div className="space-y-1.5 pt-3 border-t border-[#E4E4E7]">
+          <label className="block font-bold uppercase tracking-wider text-[11px] text-[#52525B] mb-1">
             {t('filter_stockAvailability')}
           </label>
           {[
@@ -155,21 +160,26 @@ export default function FilterSidebar({
             { value: 'low_stock', label: t('filter_stockLow') },
             { value: 'out_of_stock', label: t('filter_stockOut') }
           ].map((opt) => (
-            <label key={opt.value} className="flex items-center gap-2.5 cursor-pointer py-1">
+            <label
+              key={opt.value}
+              className="flex items-center gap-2.5 cursor-pointer py-1 text-[#18181B] hover:text-[#F97316] transition-colors"
+            >
               <input
                 type="radio"
                 name="stockStatus"
                 checked={filters.stockStatus === opt.value}
                 onChange={() => onChange({ ...filters, stockStatus: opt.value, page: 1 })}
-                className="accent-black w-4 h-4"
+                className="accent-[#F97316] w-4 h-4"
               />
-              <span>{opt.label}</span>
+              <span className={filters.stockStatus === opt.value ? 'font-semibold' : ''}>
+                {opt.label}
+              </span>
             </label>
           ))}
         </div>
       </div>
 
-      <div className="p-3 border-t border-[#E5E5E5] bg-[#F8F9FA] lg:hidden">
+      <div className="p-3 border-t border-[#E4E4E7] bg-[#FAFAFA] lg:hidden">
         <button type="button" onClick={onClose} className="w-full pb-btn-primary text-xs">
           {t('filter_showResults')}
         </button>
@@ -179,13 +189,13 @@ export default function FilterSidebar({
 
   return (
     <>
-      {/* Desktop Static Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 self-start">{filterBody}</aside>
+      <aside className="hidden lg:block w-64 shrink-0 self-start lg:sticky lg:top-[140px]">
+        {filterBody}
+      </aside>
 
-      {/* Mobile / Tablet Slide-Over Drawer */}
       {open && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/50 pb-modal-backdrop" onClick={onClose} />
+          <div className="fixed inset-0 bg-[#18181B]/60 pb-modal-backdrop" onClick={onClose} />
           <aside className="relative z-10 w-80 max-w-[85vw] h-full bg-white shadow-2xl pb-drawer-left">
             {filterBody}
           </aside>

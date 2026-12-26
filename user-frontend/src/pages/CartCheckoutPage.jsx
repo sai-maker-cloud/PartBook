@@ -198,18 +198,21 @@ export default function CartCheckoutPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#FAFAFA]">
       <Header />
 
       <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 pb-page-enter">
-        <h1 className="text-2xl font-bold tracking-tight mb-6">
-          {directItem ? t('checkout_titleDirect') : t('checkout_titleCart')}
-        </h1>
+        <div className="flex items-center gap-3 mb-6">
+          <span className="w-1.5 h-7 rounded-full bg-[#F97316]" />
+          <h1 className="text-2xl font-black tracking-tight text-[#18181B]">
+            {directItem ? t('checkout_titleDirect') : t('checkout_titleCart')}
+          </h1>
+        </div>
 
         {confirmedOrder ? (
-          <div className="border border-black bg-[#F8F9FA] p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4 pb-modal-panel">
-            <CheckCircle2 className="w-10 h-10 mx-auto text-black" />
-            <h2 className="text-xl font-bold">
+          <div className="border border-[#E4E4E7] rounded-3xl bg-white p-6 sm:p-8 max-w-xl mx-auto text-center space-y-4 shadow-md pb-modal-panel">
+            <CheckCircle2 className="w-12 h-12 mx-auto text-[#F97316]" />
+            <h2 className="text-xl font-black text-[#18181B]">
               {confirmedOrder.paymentMethod === 'cod'
                 ? t('checkout_confirmedCod')
                 : t('checkout_confirmedPaid')}
@@ -286,15 +289,15 @@ export default function CartCheckoutPage() {
             </div>
           </div>
         ) : !user ? (
-          <div className="border border-[#E5E5E5] p-10 text-center space-y-3">
-            <p className="text-sm font-semibold">{t('checkout_signInPrompt')}</p>
+          <div className="border border-[#E4E4E7] rounded-3xl bg-white p-10 text-center space-y-3 shadow-sm">
+            <p className="text-sm font-semibold text-[#18181B]">{t('checkout_signInPrompt')}</p>
             <button type="button" onClick={() => openAuthModal('login')} className="pb-btn-primary text-xs">
               {t('checkout_signInRegister')}
             </button>
           </div>
         ) : displayItems.length === 0 ? (
-          <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-12 text-center space-y-3">
-            <p className="text-sm font-semibold">{t('checkout_emptyCart')}</p>
+          <div className="border border-[#E4E4E7] rounded-3xl bg-white p-12 text-center space-y-3 shadow-sm">
+            <p className="text-sm font-semibold text-[#18181B]">{t('checkout_emptyCart')}</p>
             <Link to="/" className="pb-btn-primary text-xs">
               {t('checkout_browseCatalog')}
             </Link>
@@ -303,23 +306,23 @@ export default function CartCheckoutPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-8 space-y-6">
               {(!user.isVerified || !(user.address || user.shopAddress)) && (
-                <div className="p-4 border border-black bg-[#F8F9FA] flex items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4" />
+                <div className="p-4 border border-[#F97316] rounded-2xl bg-[#FFF7ED] flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 text-[#18181B]">
+                    <ShieldAlert className="w-4 h-4 text-[#F97316]" />
                     <span>{t('checkout_otpNotice')}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => openAuthModal('login')}
-                    className="pb-btn-primary py-1.5 px-3 text-xs"
+                    className="pb-btn-primary py-1.5 px-4 text-xs min-h-[34px]"
                   >
                     {t('common_verifyNow')}
                   </button>
                 </div>
               )}
 
-              <div className="border border-[#E5E5E5]">
-                <div className="px-4 py-3 bg-[#F8F9FA] border-b border-[#E5E5E5] text-xs font-bold uppercase tracking-wider">
+              <div className="border border-[#E4E4E7] rounded-3xl bg-white overflow-hidden shadow-sm">
+                <div className="px-5 py-3.5 bg-[#18181B] text-[#FAFAFA] text-xs font-bold uppercase tracking-wider">
                   {t('checkout_orderItems', { count: displayItems.length })}
                 </div>
                 <div className="divide-y divide-[#E5E5E5]">
@@ -411,8 +414,9 @@ export default function CartCheckoutPage() {
                 </div>
               </div>
 
-              <form id="checkout-form" onSubmit={handleCheckout} className="border border-[#E5E5E5] p-5 space-y-4">
-                <h2 className="text-xs font-bold uppercase tracking-wider">
+              <form id="checkout-form" onSubmit={handleCheckout} className="border border-[#E4E4E7] rounded-3xl bg-white p-6 space-y-4 shadow-sm">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#18181B] flex items-center gap-2">
+                  <span className="w-1.5 h-4 rounded-full bg-[#F97316]" />
                   {t('checkout_formTitle')}
                 </h2>
 
@@ -497,8 +501,9 @@ export default function CartCheckoutPage() {
             </div>
 
             <div className="lg:col-span-4">
-              <div className="border border-black bg-[#F8F9FA] p-5 space-y-4 sticky top-28">
-                <h2 className="text-xs font-bold uppercase tracking-wider border-b border-[#E5E5E5] pb-3">
+              <div className="border border-[#18181B] rounded-3xl bg-white p-6 space-y-4 sticky top-28 shadow-md overflow-hidden">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#18181B] border-b border-[#E4E4E7] pb-3 flex items-center gap-2">
+                  <span className="w-1.5 h-4 rounded-full bg-[#F97316]" />
                   {t('checkout_summaryTitle')}
                 </h2>
                 <div className="space-y-2 text-xs">

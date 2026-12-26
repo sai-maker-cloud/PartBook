@@ -1,11 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowRight,
+  Cog,
+  Disc,
+  FileCheck2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Wrench
+} from 'lucide-react';
 import { apiRequest } from '../api/client';
 import FilterSidebar from '../components/FilterSidebar';
 import Header from '../components/Header';
 import ProductCard from '../components/ProductCard';
-import { useLanguage } from '../context/LanguageContext';
+import { useLanguage, useLocalizedProduct } from '../context/LanguageContext';
 
 const INITIAL_FILTERS = {
   q: '',
@@ -21,6 +30,107 @@ const INITIAL_FILTERS = {
   page: 1
 };
 
+const SPOTLIGHT_CATEGORIES = [
+  {
+    key: 'Wheels & Alloys',
+    descKey: 'store_catWheelsDesc',
+    icon: Sparkles,
+    tint: 'bg-[#FFF7ED]'
+  },
+  {
+    key: 'Braking System',
+    descKey: 'store_catBrakesDesc',
+    icon: Disc,
+    tint: 'bg-[#F4F4F5]'
+  },
+  {
+    key: 'Engine & Drivetrain',
+    descKey: 'store_catEngineDesc',
+    icon: Cog,
+    tint: 'bg-[#FFF7ED]'
+  }
+];
+
+function HeroFeaturedPart({ product, t }) {
+  const localized = useLocalizedProduct(product);
+  const imgUrl =
+    product?.images?.find((i) => i.isPrimary)?.url ||
+    product?.images?.[0]?.url ||
+    '';
+
+  if (!product) {
+    return (
+      <div className="bg-white/95 border border-[#E4E4E7] rounded-2xl p-5 shadow-lg space-y-3 w-full max-w-xs">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#FFF7ED] text-[#F97316] flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#18181B]">{t('store_trustStock')}</p>
+            <p className="text-[11px] text-[#52525B]">{t('stock_in')}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#18181B] text-[#F97316] flex items-center justify-center shrink-0">
+            <FileCheck2 className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#18181B]">{t('store_trustGst')}</p>
+            <p className="text-[11px] text-[#52525B]">{t('common_gst')}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#FFF7ED] text-[#F97316] flex items-center justify-center shrink-0">
+            <Wrench className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-[#18181B]">{t('store_trustFit')}</p>
+            <p className="text-[11px] text-[#52525B]">{t('header_vehicleTitle')}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Link
+      to={`/parts/${product._id}`}
+      className="group relative flex flex-col items-center text-center w-full max-w-xs"
+    >
+      <div className="relative w-48 h-48 sm:w-56 sm:h-56 lg:w-64 lg:h-64 pb-float-gentle">
+        <div className="w-full h-full rounded-3xl overflow-hidden bg-white border-4 border-white shadow-[0_24px_48px_-16px_rgba(24,24,27,0.35)]">
+          {imgUrl ? (
+            <img
+              src={imgUrl}
+              alt={localized.name}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-[#FAFAFA] text-[#18181B] font-extrabold text-xl">
+              PB
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 bg-white border border-[#E4E4E7] rounded-2xl px-4 py-3 shadow-md w-full group-hover:border-[#F97316] transition-colors">
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F97316]">
+          {t('store_featuredPart')}
+        </p>
+        <p className="text-xs font-bold text-[#18181B] mt-0.5 line-clamp-1">{localized.name}</p>
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <span className="text-lg font-extrabold text-[#18181B]">
+            &#8377;{Number(product.price).toLocaleString('en-IN')}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F97316] group-hover:translate-x-0.5 transition-transform">
+            {t('store_viewPart')} <ArrowRight className="w-3 h-3" />
+          </span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 export default function StorefrontPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState(() => ({
@@ -33,7 +143,7 @@ export default function StorefrontPage() {
   }));
   const [products, setProducts] = useState([]);
   const [facets, setFacets] = useState({ categories: [], brands: [], vehicleMakes: [] });
-  const { language, t } = useLanguage();
+  const { language, t, tCategory } = useLanguage();
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -95,8 +205,21 @@ export default function StorefrontPage() {
     setSearchParams(nextParams, { replace: true });
   };
 
+  const scrollToCatalog = () => {
+    const el = document.getElementById('catalog-grid');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const jumpToCategory = (categoryKey) => {
+    handleFilterChange({ ...filters, category: categoryKey, page: 1 });
+    scrollToCatalog();
+  };
+
+  const featuredProduct = products[0] || null;
+  const showHero = !filters.q && !filters.category && !filters.make && filters.page === 1;
+
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#FAFAFA]">
       <Header
         searchQuery={filters.q}
         onSearchSubmit={(q) => handleFilterChange({ ...filters, q, page: 1 })}
@@ -106,128 +229,236 @@ export default function StorefrontPage() {
         onVehicleFilterChange={(veh) => handleFilterChange({ ...filters, ...veh, page: 1 })}
       />
 
-      {/* Minimalistic Storefront Banner */}
-      <section className="border-b border-[#E5E5E5] bg-[#F8F9FA] pb-page-enter">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#525252]">
-              {t('store_badge')}
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-black mt-1">
-              {t('store_heroTitle')}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#525252] mt-1">
-              {t('store_heroSubtitle')}
-            </p>
-          </div>
-          <Link to="/request-part" className="pb-btn-secondary text-xs gap-2 shrink-0 self-start md:self-auto">
-            <span>{t('store_cantFindCta')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      </section>
+      {/* Signature Diagonal Orange + Charcoal + Off-White Hero Banner */}
+      {showHero && (
+        <section className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-page-enter">
+          <div className="relative overflow-hidden rounded-3xl bg-[#FAFAFA] border border-[#E4E4E7] shadow-sm min-h-[340px] lg:min-h-[410px] grid grid-cols-1 md:grid-cols-12">
+            {/* Layered diagonal orange backdrop */}
+            <div className="hidden md:block absolute inset-y-0 left-0 w-[68%] bg-[#F97316] pb-hero-slant pb-diag-reveal" />
+            <div className="hidden md:block absolute inset-y-0 left-0 w-[44%] bg-[#EA580C]/45 pb-hero-slant-inner pointer-events-none" />
+            <div className="md:hidden absolute inset-0 bg-gradient-to-br from-[#F97316] via-[#F97316] to-[#EA580C]" />
 
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
-        <FilterSidebar
-          open={mobileFilterOpen}
-          onClose={() => setMobileFilterOpen(false)}
-          facets={facets}
-          filters={filters}
-          onChange={handleFilterChange}
-          onReset={() => handleFilterChange(INITIAL_FILTERS)}
-        />
+            {/* Subtle vertical display watermark echoing reference */}
+            <span
+              aria-hidden="true"
+              className="hidden lg:block pb-vertical-label absolute left-5 top-1/2 -translate-y-1/2 text-white/15 font-black text-5xl tracking-[0.16em] uppercase select-none pointer-events-none"
+            >
+              PARTBOOK
+            </span>
 
-        <div className="flex-1 min-w-0">
-          {/* Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-[#E5E5E5]">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileFilterOpen((o) => !o)}
-                className="lg:hidden pb-btn-secondary py-1.5 px-3 text-xs gap-1.5"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5" /> {t('store_filters')}
-              </button>
-              <p className="text-xs text-[#525252]">
-                {t('store_showingOf', { shown: products.length, total: pagination.total })}
+            {/* Left Headline & CTAs */}
+            <div className="relative z-10 md:col-span-7 flex flex-col justify-center px-6 py-8 sm:px-10 lg:pl-24 lg:pr-10 text-white">
+              <span className="inline-flex items-center gap-2 self-start px-3.5 py-1 rounded-full bg-[#18181B]/25 border border-white/25 text-[11px] font-bold uppercase tracking-[0.18em] backdrop-blur-sm">
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                {t('store_badge')}
+              </span>
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-[1.08] mt-4">
+                {t('store_heroTitle')}
+              </h1>
+              <p className="text-xs sm:text-sm lg:text-base text-orange-50/95 mt-3 max-w-xl leading-relaxed">
+                {t('store_heroSubtitle')}
               </p>
-            </div>
 
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-[#525252]">{t('store_sortBy')}</span>
-              <select
-                value={filters.sort}
-                onChange={(e) => handleFilterChange({ ...filters, sort: e.target.value, page: 1 })}
-                className="border border-[#E5E5E5] bg-white px-2.5 py-1.5 text-xs focus:border-black focus:outline-none"
-              >
-                <option value="newest">{t('store_sortNewest')}</option>
-                <option value="price_asc">{t('store_sortPriceAsc')}</option>
-                <option value="price_desc">{t('store_sortPriceDesc')}</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Grid */}
-          {loading ? (
-            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-              {Array.from({ length: 8 }).map((_, idx) => (
-                <div key={idx} className="border border-[#E5E5E5] h-72 sm:h-80 pb-skeleton" />
-              ))}
-            </div>
-          ) : products.length === 0 ? (
-            <div className="border border-[#E5E5E5] bg-[#F8F9FA] p-8 sm:p-12 text-center pb-tab-panel">
-              <h2 className="text-base font-bold text-black">{t('store_noPartsTitle')}</h2>
-              <p className="text-xs text-[#525252] mt-1 mb-5">
-                {t('store_noPartsDesc')}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => handleFilterChange(INITIAL_FILTERS)}
-                  className="pb-btn-secondary text-xs"
+                  onClick={scrollToCatalog}
+                  className="inline-flex items-center gap-2 rounded-full bg-white text-[#18181B] px-6 py-2.5 text-sm font-bold border border-white hover:bg-[#18181B] hover:text-white hover:border-[#18181B] transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97] shadow-lg"
                 >
-                  {t('store_clearAllFilters')}
+                  <span>{t('store_browseCatalog')}</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
-                <Link to="/request-part" className="pb-btn-primary text-xs">
-                  {t('footer_requestUnavailable')}
+                <Link
+                  to="/request-part"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#18181B] text-[#FAFAFA] px-5 py-2.5 text-xs sm:text-sm font-semibold border border-[#18181B] hover:bg-white hover:text-[#18181B] hover:border-white transition-all duration-200 hover:-translate-y-[1px] active:scale-[0.97]"
+                >
+                  <span>{t('store_cantFindCta')}</span>
                 </Link>
               </div>
             </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 pb-stagger-grid">
-                {products.map((product) => (
-                  <ProductCard key={product._id} product={product} />
-                ))}
-              </div>
 
-              {pagination.totalPages > 1 && (
-                <div className="mt-8 flex items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    disabled={pagination.page <= 1}
-                    onClick={() => handleFilterChange({ ...filters, page: pagination.page - 1 })}
-                    className="pb-btn-secondary py-1.5 px-3 text-xs"
-                  >
-                    {t('store_previous')}
-                  </button>
-                  <span className="text-xs px-3">
-                    {t('store_pageOf', { page: pagination.page, total: pagination.totalPages })}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={pagination.page >= pagination.totalPages}
-                    onClick={() => handleFilterChange({ ...filters, page: pagination.page + 1 })}
-                    className="pb-btn-secondary py-1.5 px-3 text-xs"
-                  >
-                    {t('store_next')}
-                  </button>
-                </div>
-              )}
-            </>
+            {/* Right Featured Product / Trust Showcase */}
+            <div className="relative z-10 md:col-span-5 flex items-center justify-center px-6 pb-8 md:py-8 lg:pr-12">
+              <HeroFeaturedPart product={featuredProduct} t={t} />
+            </div>
+          </div>
+
+          {/* 3-Column Quick Category Spotlight Cards (inspired by MEN / WOMEN / KIDS row) */}
+          <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4 pb-stagger-grid">
+            {SPOTLIGHT_CATEGORIES.map(({ key, descKey, icon: Icon, tint }) => {
+              const catMatch = products.find((p) => p.category === key);
+              const catImg =
+                catMatch?.images?.find((i) => i.isPrimary)?.url ||
+                catMatch?.images?.[0]?.url ||
+                '';
+
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => jumpToCategory(key)}
+                  className="group relative overflow-hidden rounded-2xl bg-white border border-[#E4E4E7] hover:border-[#F97316] p-5 text-left flex items-center justify-between gap-4 pb-card-hover min-h-[140px]"
+                >
+                  {/* Diagonal accent background */}
+                  <div
+                    className={`absolute inset-y-0 right-0 w-[52%] ${tint} pb-cat-slant pointer-events-none transition-transform duration-300 group-hover:scale-105`}
+                  />
+
+                  <div className="relative z-10 flex-1 min-w-0">
+                    <h2 className="text-lg font-black uppercase tracking-tight text-[#18181B]">
+                      {tCategory(key)}
+                    </h2>
+                    <p className="text-xs text-[#52525B] mt-1 leading-snug max-w-[190px]">
+                      {t(descKey)}
+                    </p>
+                    <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#F97316] group-hover:bg-[#18181B] text-white px-4 py-1.5 text-[11px] font-bold transition-colors duration-200">
+                      <span>{t('store_shopCategory')}</span>
+                      <ArrowRight className="w-3 h-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    </span>
+                  </div>
+
+                  <div className="relative z-10 w-24 h-24 shrink-0 flex items-center justify-center">
+                    {catImg ? (
+                      <img
+                        src={catImg}
+                        alt={tCategory(key)}
+                        className="w-full h-full object-cover rounded-xl border border-white shadow-md group-hover:scale-105 group-hover:-rotate-2 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="w-16 h-16 rounded-2xl bg-[#18181B] text-[#F97316] flex items-center justify-center shadow-md group-hover:bg-[#F97316] group-hover:text-white group-hover:rotate-6 transition-all duration-300">
+                        <Icon className="w-8 h-8" />
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Main Catalog Section */}
+      <section id="catalog-grid" className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-8 pb-4">
+        <div className="flex items-center justify-between gap-4 mb-5">
+          <div className="flex items-center gap-3">
+            <span className="w-1.5 h-7 rounded-full bg-[#F97316]" />
+            <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#18181B]">
+              {filters.category ? tCategory(filters.category) : t('store_catalogHeading')}
+            </h2>
+          </div>
+          {filters.category && (
+            <button
+              type="button"
+              onClick={() => handleFilterChange({ ...filters, category: '', page: 1 })}
+              className="text-xs font-bold text-[#F97316] hover:text-[#EA580C] inline-flex items-center gap-1 transition-colors"
+            >
+              {t('store_exploreAll')} <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
-      </main>
+
+        <div className="flex flex-col lg:flex-row gap-6">
+          <FilterSidebar
+            open={mobileFilterOpen}
+            onClose={() => setMobileFilterOpen(false)}
+            facets={facets}
+            filters={filters}
+            onChange={handleFilterChange}
+            onReset={() => handleFilterChange(INITIAL_FILTERS)}
+          />
+
+          <div className="flex-1 min-w-0">
+            {/* Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E4E4E7] rounded-2xl px-4 py-3 mb-5 shadow-sm">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen((o) => !o)}
+                  className="lg:hidden pb-btn-secondary py-1.5 px-3.5 text-xs gap-1.5 min-h-[34px]"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" /> {t('store_filters')}
+                </button>
+                <p className="text-xs font-medium text-[#52525B]">
+                  {t('store_showingOf', { shown: products.length, total: pagination.total })}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-[#52525B] font-medium">{t('store_sortBy')}</span>
+                <select
+                  value={filters.sort}
+                  onChange={(e) => handleFilterChange({ ...filters, sort: e.target.value, page: 1 })}
+                  className="rounded-full border border-[#E4E4E7] bg-[#FAFAFA] px-3.5 py-1.5 text-xs font-semibold text-[#18181B] focus:border-[#F97316] focus:outline-none transition-colors"
+                >
+                  <option value="newest">{t('store_sortNewest')}</option>
+                  <option value="price_asc">{t('store_sortPriceAsc')}</option>
+                  <option value="price_desc">{t('store_sortPriceDesc')}</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Grid */}
+            {loading ? (
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div key={idx} className="border border-[#E4E4E7] rounded-2xl h-80 pb-skeleton" />
+                ))}
+              </div>
+            ) : products.length === 0 ? (
+              <div className="border border-[#E4E4E7] rounded-3xl bg-white p-10 sm:p-14 text-center pb-tab-panel shadow-sm">
+                <h2 className="text-lg font-extrabold text-[#18181B]">{t('store_noPartsTitle')}</h2>
+                <p className="text-xs sm:text-sm text-[#52525B] mt-1.5 mb-6 max-w-md mx-auto">
+                  {t('store_noPartsDesc')}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleFilterChange(INITIAL_FILTERS)}
+                    className="pb-btn-secondary text-xs"
+                  >
+                    {t('store_clearAllFilters')}
+                  </button>
+                  <Link to="/request-part" className="pb-btn-primary text-xs">
+                    {t('footer_requestUnavailable')}
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 pb-stagger-grid">
+                  {products.map((product) => (
+                    <ProductCard key={product._id} product={product} />
+                  ))}
+                </div>
+
+                {pagination.totalPages > 1 && (
+                  <div className="mt-8 flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pagination.page <= 1}
+                      onClick={() => handleFilterChange({ ...filters, page: pagination.page - 1 })}
+                      className="pb-btn-secondary py-1.5 px-4 text-xs min-h-[36px]"
+                    >
+                      {t('store_previous')}
+                    </button>
+                    <span className="text-xs font-semibold text-[#52525B] px-3">
+                      {t('store_pageOf', { page: pagination.page, total: pagination.totalPages })}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={pagination.page >= pagination.totalPages}
+                      onClick={() => handleFilterChange({ ...filters, page: pagination.page + 1 })}
+                      className="pb-btn-secondary py-1.5 px-4 text-xs min-h-[36px]"
+                    >
+                      {t('store_next')}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

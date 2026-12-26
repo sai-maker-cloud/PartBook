@@ -162,11 +162,11 @@ export default function DashboardPage() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-white">
+      <div className="min-h-screen bg-[#FAFAFA]">
         <Header />
-        <main className="max-w-lg mx-auto px-4 py-16 text-center space-y-4">
-          <h1 className="text-xl font-bold">{t('dash_title')}</h1>
-          <p className="text-xs text-[#525252]">
+        <main className="max-w-lg mx-auto px-4 py-16 text-center space-y-4 pb-page-enter">
+          <h1 className="text-xl font-black text-[#18181B]">{t('dash_title')}</h1>
+          <p className="text-xs text-[#52525B]">
             {t('dash_signInDesc')}
           </p>
           <button type="button" onClick={() => openAuthModal('login')} className="pb-btn-primary text-xs">
@@ -178,16 +178,18 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#FAFAFA]">
       <Header />
 
       <main className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 pb-page-enter">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E5] pb-5 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E4E7] pb-5 mb-6">
           <div>
-            <h1 className="text-2xl font-bold">{user.fullName}</h1>
-            <p className="text-xs text-[#525252]">
+            <h1 className="text-2xl font-black text-[#18181B]">{user.fullName}</h1>
+            <p className="text-xs text-[#52525B]">
               {user.email} &bull; {user.maskedMobile || t('dash_mobileNotSet')} &bull;{' '}
-              {user.isVerified ? t('dash_verifiedAcct') : t('dash_pendingAcct')}
+              <span className={user.isVerified ? 'text-[#F97316] font-semibold' : ''}>
+                {user.isVerified ? t('dash_verifiedAcct') : t('dash_pendingAcct')}
+              </span>
             </p>
           </div>
           <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-2 w-full sm:w-auto pb-1 sm:pb-0">
@@ -201,10 +203,10 @@ export default function DashboardPage() {
                 key={tabItem.id}
                 type="button"
                 onClick={() => setTab(tabItem.id)}
-                className={`px-3.5 py-2 text-xs font-semibold border whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.97] ${
+                className={`px-4 py-2 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.97] ${
                   tab === tabItem.id
-                    ? 'bg-black text-white border-black'
-                    : 'bg-white text-black border-[#E5E5E5] hover:border-black'
+                    ? 'bg-[#F97316] text-white border-[#F97316] shadow-sm'
+                    : 'bg-white text-[#18181B] border-[#E4E4E7] hover:border-[#F97316]'
                 }`}
               >
                 {tabItem.label}
@@ -229,7 +231,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               orders.map((order) => (
-                <div key={order.id} className="border border-[#E5E5E5] p-5 space-y-4">
+                <div key={order.id} className="border border-[#E4E4E7] rounded-3xl bg-white p-5 space-y-4 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5E5] pb-3">
                     <div>
                       <p className="text-sm font-bold">
@@ -299,10 +301,10 @@ export default function DashboardPage() {
                         return (
                           <div
                             key={st}
-                            className={`py-1.5 border ${
+                            className={`py-1.5 rounded-full border transition-colors ${
                               done
-                                ? 'bg-black text-white border-black font-semibold'
-                                : 'bg-[#F8F9FA] text-[#A3A3A3] border-[#E5E5E5]'
+                                ? 'bg-[#F97316] text-white border-[#F97316] font-bold'
+                                : 'bg-[#FAFAFA] text-[#71717A] border-[#E4E4E7]'
                             }`}
                           >
                             {tStatus(st)}
