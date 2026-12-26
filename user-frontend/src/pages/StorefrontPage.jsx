@@ -51,7 +51,7 @@ const SPOTLIGHT_CATEGORIES = [
   }
 ];
 
-function HeroFeaturedPart({ product, t }) {
+function HeroFeaturedPart({ product, pool, activeIndex, onSelectIndex, onPauseChange, t }) {
   const localized = useLocalizedProduct(product);
   const imgUrl =
     product?.images?.find((i) => i.isPrimary)?.url ||
@@ -93,41 +93,77 @@ function HeroFeaturedPart({ product, t }) {
   }
 
   return (
-    <Link
-      to={`/parts/${product._id}`}
-      className="group relative flex flex-col items-center text-center w-full max-w-xs"
+    <div
+      className="relative flex flex-col items-center text-center w-full max-w-xs"
+      onMouseEnter={() => onPauseChange(true)}
+      onMouseLeave={() => onPauseChange(false)}
+      onFocus={() => onPauseChange(true)}
+      onBlur={() => onPauseChange(false)}
     >
-      <div className="relative w-48 h-48 sm:w-56 sm:h-56 lg:w-64 lg:h-64 pb-float-gentle">
-        <div className="w-full h-full rounded-3xl overflow-hidden bg-white border-4 border-white shadow-[0_24px_48px_-16px_rgba(24,24,27,0.35)]">
-          {imgUrl ? (
-            <img
-              src={imgUrl}
-              alt={localized.name}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-[#FAFAFA] text-[#18181B] font-extrabold text-xl">
-              PB
-            </div>
-          )}
+      <Link
+        key={product._id}
+        to={`/parts/${product._id}`}
+        className="group flex flex-col items-center w-full pb-modal-panel"
+      >
+        <div className="relative w-48 h-48 sm:w-56 sm:h-56 lg:w-64 lg:h-64 pb-float-gentle">
+          <div className="w-full h-full rounded-3xl overflow-hidden bg-white border-4 border-white shadow-[0_24px_48px_-16px_rgba(24,24,27,0.35)]">
+            {imgUrl ? (
+              <img
+                src={imgUrl}
+                alt={localized.name}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center bg-[#FAFAFA] text-[#18181B] font-extrabold text-xl">
+                PB
+              </div>
+            )}
+          </div>
         </div>
-      </div>
 
-      <div className="mt-4 bg-white border border-[#E4E4E7] rounded-2xl px-4 py-3 shadow-md w-full group-hover:border-[#F97316] transition-colors">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F97316]">
-          {t('store_featuredPart')}
-        </p>
-        <p className="text-xs font-bold text-[#18181B] mt-0.5 line-clamp-1">{localized.name}</p>
-        <div className="mt-1.5 flex items-center justify-between gap-2">
-          <span className="text-lg font-extrabold text-[#18181B]">
-            &#8377;{Number(product.price).toLocaleString('en-IN')}
-          </span>
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F97316] group-hover:translate-x-0.5 transition-transform">
-            {t('store_viewPart')} <ArrowRight className="w-3 h-3" />
-          </span>
+        <div className="mt-4 bg-white border border-[#E4E4E7] rounded-2xl px-4 py-3 shadow-md w-full group-hover:border-[#F97316] transition-colors">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F97316]">
+            {t('store_featuredPart')}
+          </p>
+          <p className="text-xs font-bold text-[#18181B] mt-0.5 line-clamp-1">{localized.name}</p>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <span className="text-lg font-extrabold text-[#18181B]">
+              &#8377;{Number(product.price).toLocaleString('en-IN')}
+            </span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F97316] group-hover:translate-x-0.5 transition-transform">
+              {t('store_viewPart')} <ArrowRight className="w-3 h-3" />
+            </span>
+          </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+
+      {pool.length > 1 && (
+        <div
+          className="mt-3 flex items-center justify-center gap-1.5"
+          role="tablist"
+          aria-label={t('store_featuredPart')}
+        >
+          {pool.slice(0, 8).map((item, idx) => {
+            const isCurrent = idx === activeIndex % pool.length;
+            return (
+              <button
+                key={item._id}
+                type="button"
+                role="tab"
+                aria-selected={isCurrent}
+                aria-label={item.name}
+                onClick={() => onSelectIndex(idx)}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  isCurrent
+                    ? 'w-6 bg-[#F97316]'
+                    : 'w-2 bg-[#D4D4D8] hover:bg-[#18181B]'
+                }`}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -147,6 +183,9 @@ export default function StorefrontPage() {
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const heroInitializedRef = useRef(false);
   const prevLangRef = useRef(language);
   const fetchControllerRef = useRef(null);
 
@@ -215,8 +254,47 @@ export default function StorefrontPage() {
     scrollToCatalog();
   };
 
-  const featuredProduct = products[0] || null;
   const showHero = !filters.q && !filters.category && !filters.make && filters.page === 1;
+
+  // Build pool of available/listed parts (prefer in-stock items that have photos)
+  const heroPool = (() => {
+    const inStock = products.filter((p) => Number(p.stock) > 0);
+    const base = inStock.length > 0 ? inStock : products;
+    const withImages = base.filter((p) => p.images?.length > 0 && p.images[0]?.url);
+    return withImages.length > 0 ? withImages : base;
+  })();
+
+  useEffect(() => {
+    if (heroPool.length === 0) {
+      setHeroIndex(0);
+      heroInitializedRef.current = false;
+      return;
+    }
+    if (!heroInitializedRef.current) {
+      setHeroIndex(Math.floor(Math.random() * heroPool.length));
+      heroInitializedRef.current = true;
+    } else if (heroIndex >= heroPool.length) {
+      setHeroIndex(0);
+    }
+  }, [heroPool.length, heroIndex]);
+
+  useEffect(() => {
+    if (!showHero || heroPaused || heroPool.length <= 1) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      setHeroIndex((prev) => {
+        if (heroPool.length <= 1) return 0;
+        let next = Math.floor(Math.random() * (heroPool.length - 1));
+        if (next >= prev) next += 1;
+        return next;
+      });
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [showHero, heroPaused, heroPool.length]);
+
+  const safeHeroIndex = heroPool.length > 0 ? heroIndex % heroPool.length : 0;
+  const featuredProduct = heroPool[safeHeroIndex] || null;
 
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
@@ -241,7 +319,7 @@ export default function StorefrontPage() {
             {/* Subtle vertical display watermark echoing reference */}
             <span
               aria-hidden="true"
-              className="hidden lg:block pb-vertical-label absolute left-5 top-1/2 -translate-y-1/2 text-white/15 font-black text-5xl tracking-[0.16em] uppercase select-none pointer-events-none"
+              className="hidden lg:block pb-vertical-label absolute left-5 top-1/2 -translate-y-1/2 text-white/15 font-black text-3xl xl:text-4xl leading-none tracking-[0.18em] uppercase select-none pointer-events-none"
             >
               PARTBOOK
             </span>
@@ -279,7 +357,14 @@ export default function StorefrontPage() {
 
             {/* Right Featured Product / Trust Showcase */}
             <div className="relative z-10 md:col-span-5 flex items-center justify-center px-6 pb-8 md:py-8 lg:pr-12">
-              <HeroFeaturedPart product={featuredProduct} t={t} />
+              <HeroFeaturedPart
+                product={featuredProduct}
+                pool={heroPool}
+                activeIndex={safeHeroIndex}
+                onSelectIndex={setHeroIndex}
+                onPauseChange={setHeroPaused}
+                t={t}
+              />
             </div>
           </div>
 
