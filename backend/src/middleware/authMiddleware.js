@@ -74,7 +74,14 @@ export async function verifyAdminToken(req, res, next) {
 
     req.admin = admin;
     next();
-  } catch {
+  } catch (err) {
+    if (err?.name === 'TokenExpiredError') {
+      return res.status(401).json({
+        success: false,
+        code: 'TOKEN_EXPIRED',
+        message: 'Admin access token expired'
+      });
+    }
     return res.status(403).json({
       success: false,
       message: 'Forbidden: invalid, expired, or non-admin token'

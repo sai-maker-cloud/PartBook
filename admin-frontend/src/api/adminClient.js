@@ -28,31 +28,65 @@ export async function ensureCsrfToken() {
   return token;
 }
 
-export async function tryRefreshAdminSession() {
+let inflightRefreshPromise = null;
+
+function isTokenExpiringSoon(token, bufferSeconds = 60) {
+  if (!token) return false;
   try {
-    const csrf = await ensureCsrfToken();
-    const res = await fetch(`${API_BASE}/admin/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: csrf ? { 'X-CSRF-Token': csrf } : {}
-    });
-    if (!res.ok) return false;
-    const data = await res.json();
-    if (data.accessToken) {
-      setAdminToken(data.accessToken);
-      return data;
-    }
-    return false;
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (!payload?.exp) return false;
+    return Date.now() >= (payload.exp - bufferSeconds) * 1000;
   } catch {
     return false;
   }
 }
 
+export async function tryRefreshAdminSession() {
+  if (inflightRefreshPromise) {
+    return inflightRefreshPromise;
+  }
+  inflightRefreshPromise = (async () => {
+    try {
+      const csrf = await ensureCsrfToken();
+      const res = await fetch(`${API_BASE}/admin/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: csrf ? { 'X-CSRF-Token': csrf } : {}
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data.accessToken) {
+        setAdminToken(data.accessToken);
+        return data;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      inflightRefreshPromise = null;
+    }
+  })();
+  return inflightRefreshPromise;
+}
+
 export async function adminApi(path, options = {}) {
   const { method = 'GET', body, isFormData = false, retryOnAuth = true } = options;
-  const headers = {};
-  const token = getAdminToken();
+  const isRefreshableAuthPath =
+    !path.startsWith('/admin/auth/') || path === '/admin/auth/me';
 
+  let token = getAdminToken();
+  if (retryOnAuth && isRefreshableAuthPath && isTokenExpiringSoon(token)) {
+    const refreshed = await tryRefreshAdminSession();
+    if (refreshed?.accessToken) {
+      token = refreshed.accessToken;
+    }
+  }
+
+  const headers = {};
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -72,15 +106,27 @@ export async function adminApi(path, options = {}) {
     body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined
   });
 
-  if (res.status === 401 && retryOnAuth && !path.startsWith('/admin/auth/')) {
+  const contentType = res.headers.get('content-type') || '';
+  const payload = contentType.includes('application/json') ? await res.json() : await res.text();
+
+  const shouldRetryForExpiry =
+    retryOnAuth &&
+    isRefreshableAuthPath &&
+    (res.status === 401 ||
+      (res.status === 403 &&
+        (payload?.code === 'TOKEN_EXPIRED' ||
+          String(payload?.message || '').toLowerCase().includes('expired'))));
+
+  if (shouldRetryForExpiry) {
     const refreshed = await tryRefreshAdminSession();
     if (refreshed) {
       return adminApi(path, { ...options, retryOnAuth: false });
     }
+    const err = new Error('Your admin session expired. Please sign in again.');
+    err.status = 401;
+    err.code = 'ADMIN_SESSION_EXPIRED';
+    throw err;
   }
-
-  const contentType = res.headers.get('content-type') || '';
-  const payload = contentType.includes('application/json') ? await res.json() : await res.text();
 
   if (!res.ok) {
     const err = new Error(payload?.message || 'Admin request failed');
@@ -93,7 +139,11 @@ export async function adminApi(path, options = {}) {
 }
 
 export async function adminDownloadOrderReport(orderId, orderNumber) {
-  const token = getAdminToken();
+  let token = getAdminToken();
+  if (isTokenExpiringSoon(token)) {
+    const refreshed = await tryRefreshAdminSession();
+    if (refreshed?.accessToken) token = refreshed.accessToken;
+  }
   const res = await fetch(`${API_BASE}/admin/orders/${orderId}/report`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     credentials: 'include'
@@ -113,7 +163,11 @@ export async function adminDownloadOrderReport(orderId, orderNumber) {
 }
 
 export async function adminDownloadOrdersCsv() {
-  const token = getAdminToken();
+  let token = getAdminToken();
+  if (isTokenExpiringSoon(token)) {
+    const refreshed = await tryRefreshAdminSession();
+    if (refreshed?.accessToken) token = refreshed.accessToken;
+  }
   const res = await fetch(`${API_BASE}/admin/orders/export/csv`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     credentials: 'include'

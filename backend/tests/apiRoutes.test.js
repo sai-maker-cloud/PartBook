@@ -1,5 +1,7 @@
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { JWT_AUDIENCES } from '../src/config/constants.js';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { Admin, AuditLog, User } from '../src/models/mysql/index.js';
@@ -43,6 +45,27 @@ describe('API Gateway Security, Validation & Portal Isolation', () => {
 
     expect(res.status).toBe(403);
     expect(res.body.success).toBe(false);
+  });
+
+  it('returns 401 TOKEN_EXPIRED for expired Admin JWTs while keeping 403 for invalid tokens', async () => {
+    const expiredAdminToken = jwt.sign(
+      { sub: '1', email: 'admin@partbook.com', role: 'admin', adminRole: 'super_admin' },
+      env.jwt.adminAccessSecret,
+      { expiresIn: -10, audience: JWT_AUDIENCES.ADMIN, issuer: 'partbook-api' }
+    );
+
+    const expiredRes = await request(app)
+      .get('/api/admin/overview')
+      .set('Authorization', `Bearer ${expiredAdminToken}`);
+
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.body.code).toBe('TOKEN_EXPIRED');
+
+    const badRes = await request(app)
+      .get('/api/admin/overview')
+      .set('Authorization', 'Bearer malformed.invalid.token');
+
+    expect(badRes.status).toBe(403);
   });
 
   it('enforces Zod input validation on user registration', async () => {
