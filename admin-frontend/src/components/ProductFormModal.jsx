@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Camera, Plus, Trash2, Upload, X } from 'lucide-react';
 import { adminApi } from '../api/adminClient';
+import { prepareProductImage } from '../utils/imageCompress';
 import CameraCaptureModal from './CameraCaptureModal';
 
 const CATEGORIES = [
@@ -40,6 +41,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
   const [cameraImages, setCameraImages] = useState([]);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [optimizingCount, setOptimizingCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -54,6 +56,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
   useEffect(() => {
     if (!open) return;
     setError('');
+    setOptimizingCount(0);
     setUploadFiles([]);
     setCameraImages([]);
     if (initialProduct) {
@@ -99,11 +102,44 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
 
   if (!open) return null;
 
-  const handleFilesAdded = (fileList) => {
-    const valid = Array.from(fileList || []).filter((f) =>
-      ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
-    );
-    setUploadFiles((prev) => [...prev, ...valid].slice(0, 6));
+  const handleFilesAdded = async (fileList) => {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
+    setError('');
+
+    const currentCount = existingImages.length + cameraImages.length + uploadFiles.length;
+    const remainingSlots = Math.max(0, 6 - currentCount);
+    if (remainingSlots === 0) {
+      setError('Maximum 6 photos allowed per part. Remove a photo to add another.');
+      return;
+    }
+
+    const slice = incoming.slice(0, remainingSlots);
+    if (incoming.length > remainingSlots) {
+      setError(`Only ${remainingSlots} more photo(s) can be added (max 6 per part).`);
+    }
+
+    setOptimizingCount((c) => c + slice.length);
+    const prepared = [];
+    const failures = [];
+
+    for (const file of slice) {
+      try {
+        const optimized = await prepareProductImage(file);
+        prepared.push(optimized);
+      } catch (err) {
+        failures.push(err.message || `Failed to process "${file.name}".`);
+      } finally {
+        setOptimizingCount((c) => Math.max(0, c - 1));
+      }
+    }
+
+    if (prepared.length > 0) {
+      setUploadFiles((prev) => [...prev, ...prepared].slice(0, 6));
+    }
+    if (failures.length > 0) {
+      setError(failures[0]);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -156,7 +192,14 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
       onSaved(savedProduct, isEdit);
       onClose();
     } catch (err) {
-      setError(err.message);
+      if (Array.isArray(err.errors) && err.errors.length > 0) {
+        const details = err.errors
+          .map((item) => (item.path ? `${item.path}: ${item.message}` : item.message))
+          .join(' | ');
+        setError(`${err.message} (${details})`);
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -202,7 +245,10 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
                     type="file"
                     accept="image/*"
                     capture="environment"
-                    onChange={(e) => handleFilesAdded(e.target.files)}
+                    onChange={(e) => {
+                      handleFilesAdded(e.target.files);
+                      e.target.value = '';
+                    }}
                     className="hidden"
                   />
                 </label>
@@ -230,11 +276,20 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
               <input
                 type="file"
                 multiple
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => handleFilesAdded(e.target.files)}
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
+                onChange={(e) => {
+                  handleFilesAdded(e.target.files);
+                  e.target.value = '';
+                }}
                 className="hidden"
               />
             </label>
+
+            {optimizingCount > 0 && (
+              <p className="text-[11px] font-medium text-[#525252]">
+                Optimizing {optimizingCount} photo{optimizingCount > 1 ? 's' : ''} for fast upload...
+              </p>
+            )}
 
             {/* Preview strip */}
             {(existingImages.length > 0 || cameraImages.length > 0 || uploadFiles.length > 0) && (
@@ -541,8 +596,14 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
             <button type="button" onClick={onClose} className="pb-btn-secondary">
               Cancel
             </button>
-            <button type="submit" disabled={busy} className="pb-btn-primary">
-              {busy ? 'Saving Part...' : initialProduct ? 'Save Changes' : 'Publish Part'}
+            <button type="submit" disabled={busy || optimizingCount > 0} className="pb-btn-primary">
+              {optimizingCount > 0
+                ? 'Optimizing Photos...'
+                : busy
+                  ? 'Saving Part...'
+                  : initialProduct
+                    ? 'Save Changes'
+                    : 'Publish Part'}
             </button>
           </div>
         </form>

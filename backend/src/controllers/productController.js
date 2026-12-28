@@ -62,22 +62,30 @@ function normalizeMultipartProductBody(raw) {
 
 async function processProductImages({ files = [], cameraImages = [], existingImages = [] }) {
   const images = [...existingImages];
+  const newlyUploaded = [];
 
-  for (const file of files) {
-    const uploaded = await uploadImageBuffer(file.buffer, file.mimetype, 'parts', 'upload');
-    images.push({ ...uploaded, isPrimary: images.length === 0 });
-  }
+  try {
+    for (const file of files) {
+      const uploaded = await uploadImageBuffer(file.buffer, file.mimetype, 'parts', 'upload');
+      newlyUploaded.push(uploaded);
+      images.push({ ...uploaded, isPrimary: images.length === 0 });
+    }
 
-  for (const dataUrl of cameraImages) {
-    const uploaded = await uploadBase64CameraImage(dataUrl, 'parts');
-    images.push({ ...uploaded, isPrimary: images.length === 0 });
+    for (const dataUrl of cameraImages) {
+      const uploaded = await uploadBase64CameraImage(dataUrl, 'parts');
+      newlyUploaded.push(uploaded);
+      images.push({ ...uploaded, isPrimary: images.length === 0 });
+    }
+  } catch (err) {
+    await Promise.allSettled(newlyUploaded.map((img) => deleteMediaAsset(img.publicId)));
+    throw err;
   }
 
   if (images.length > 0 && !images.some((img) => img.isPrimary)) {
     images[0].isPrimary = true;
   }
 
-  return images;
+  return { images, newlyUploaded };
 }
 
 export async function listProducts(req, res, next) {
@@ -356,15 +364,16 @@ export async function adminCreateProduct(req, res, next) {
         .json({ success: false, message: `Part number ${resolvedPartNumber} already exists` });
     }
 
-    const images = await processProductImages({
+    const { images, newlyUploaded: uploadedImages } = await processProductImages({
       files: req.files || [],
       cameraImages: data.cameraImages,
       existingImages: data.existingImages
     });
 
-    const product = await Product.create({
+    const baseSlug = buildSlug(data.name, resolvedSku) || `part-${Date.now()}`;
+    const productDoc = {
       name: data.name,
-      slug: buildSlug(data.name, resolvedSku),
+      slug: baseSlug,
       partNumber: resolvedPartNumber,
       sku: resolvedSku,
       oemNumber: resolvedOemNumber,
@@ -381,22 +390,47 @@ export async function adminCreateProduct(req, res, next) {
       compatibleVehicles: data.compatibleVehicles,
       createdByAdminId: Number(req.admin.id),
       updatedByAdminId: Number(req.admin.id)
-    });
+    };
 
-    await StockHistory.create({
-      productId: product._id,
-      partNumber: product.partNumber,
-      sku: product.sku,
-      partName: product.name,
-      changeType: 'initial',
-      quantityDelta: product.stock,
-      previousStock: 0,
-      newStock: product.stock,
-      referenceType: 'admin',
-      referenceId: String(req.admin.id),
-      note: 'Initial product listing',
-      performedBy: `admin:${req.admin.id}`
-    });
+    let product;
+    try {
+      try {
+        product = await Product.create(productDoc);
+      } catch (firstErr) {
+        if (firstErr?.code === 11000 && (firstErr?.keyPattern?.slug || firstErr?.keyValue?.slug)) {
+          product = await Product.create({
+            ...productDoc,
+            slug: `${baseSlug}-${Date.now().toString(36)}`
+          });
+        } else {
+          throw firstErr;
+        }
+      }
+    } catch (createErr) {
+      await Promise.allSettled(
+        uploadedImages.map((img) => deleteMediaAsset(img.publicId))
+      );
+      throw createErr;
+    }
+
+    try {
+      await StockHistory.create({
+        productId: product._id,
+        partNumber: product.partNumber,
+        sku: product.sku,
+        partName: product.name,
+        changeType: 'initial',
+        quantityDelta: product.stock,
+        previousStock: 0,
+        newStock: product.stock,
+        referenceType: 'admin',
+        referenceId: String(req.admin.id),
+        note: 'Initial product listing',
+        performedBy: `admin:${req.admin.id}`
+      });
+    } catch (historyErr) {
+      console.error('[Partbook] Initial stock history write failed:', historyErr.message);
+    }
 
     await logAdminAudit({
       adminId: req.admin.id,
@@ -453,11 +487,12 @@ export async function adminUpdateProduct(req, res, next) {
     const hasExistingOverride = normalized.existingImages !== undefined;
 
     if (hasNewFiles || hasNewCamera || hasExistingOverride) {
-      existing.images = await processProductImages({
+      const processed = await processProductImages({
         files: req.files || [],
         cameraImages: data.cameraImages || [],
         existingImages: hasExistingOverride ? data.existingImages || [] : existing.images
       });
+      existing.images = processed.images;
     }
 
     const previousStock = existing.stock;

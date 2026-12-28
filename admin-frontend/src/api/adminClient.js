@@ -98,13 +98,22 @@ export async function adminApi(path, options = {}) {
     if (csrf) headers['X-CSRF-Token'] = csrf;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    credentials: 'include',
-    cache: 'no-store',
-    body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      credentials: 'include',
+      cache: 'no-store',
+      body: isFormData ? body : body !== undefined ? JSON.stringify(body) : undefined
+    });
+  } catch (netErr) {
+    const err = new Error(
+      'Network error while reaching the server. Please check your connection and try again.'
+    );
+    err.cause = netErr;
+    throw err;
+  }
 
   const contentType = res.headers.get('content-type') || '';
   const payload = contentType.includes('application/json') ? await res.json() : await res.text();
@@ -129,9 +138,17 @@ export async function adminApi(path, options = {}) {
   }
 
   if (!res.ok) {
-    const err = new Error(payload?.message || 'Admin request failed');
+    let fallbackMessage = 'Admin request failed';
+    if (res.status === 413) {
+      fallbackMessage = 'Uploaded photo is too large. Please try a smaller image.';
+    } else if (res.status >= 502) {
+      fallbackMessage = 'Server is temporarily busy or restarting. Please wait a moment and retry.';
+    }
+    const err = new Error(
+      (typeof payload === 'object' && payload?.message) || fallbackMessage
+    );
     err.status = res.status;
-    err.errors = payload?.errors;
+    err.errors = typeof payload === 'object' ? payload?.errors : undefined;
     throw err;
   }
 

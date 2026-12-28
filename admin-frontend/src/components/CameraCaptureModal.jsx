@@ -53,11 +53,14 @@ export default function CameraCaptureModal({ open, onClose, onCapture }) {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
+    const rawW = video.videoWidth || 1280;
+    const rawH = video.videoHeight || 720;
+    const scale = Math.min(1, 1280 / Math.max(rawW, rawH, 1));
+    canvas.width = Math.max(1, Math.round(rawW * scale));
+    canvas.height = Math.max(1, Math.round(rawH * scale));
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
     setSnapshot(dataUrl);
   };
 

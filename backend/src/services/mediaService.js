@@ -17,6 +17,46 @@ const ALLOWED_MIME_TYPES = {
   'image/webp': 'webp'
 };
 
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+function createHttpError(message, statusCode, expose = true) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.expose = expose;
+  return err;
+}
+
+function isRetryableUploadError(err) {
+  const code = err?.code || '';
+  const httpCode = Number(err?.http_code || err?.statusCode || 0);
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === 'EAI_AGAIN' ||
+    code === 'EPIPE' ||
+    httpCode >= 500 ||
+    httpCode === 420 ||
+    httpCode === 499 ||
+    msg.includes('timeout') ||
+    msg.includes('econnreset')
+  );
+}
+
+async function uploadBufferToCloudinaryOnce(buffer, folder) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: `partbook/${folder}`,
+        resource_type: 'image',
+        timeout: 60000
+      },
+      (err, res) => (err ? reject(err) : resolve(res))
+    );
+    stream.end(buffer);
+  });
+}
+
 function isCloudinaryConfigured() {
   return Boolean(
     env.media.provider === 'cloudinary' &&
@@ -90,39 +130,70 @@ export function detectImageMagicType(buffer) {
 }
 
 export async function uploadImageBuffer(buffer, mimetype, folder = 'parts', source = 'upload') {
-  const ext = ALLOWED_MIME_TYPES[mimetype];
+  const normalizedMime = String(mimetype || '').toLowerCase();
+  const ext = ALLOWED_MIME_TYPES[normalizedMime];
   if (!ext) {
-    throw new Error(`Unsupported image type: ${mimetype}`);
+    throw createHttpError(
+      `Unsupported image type: ${mimetype || 'unknown'}. Please upload a JPEG, PNG, or WEBP photo.`,
+      400
+    );
   }
   if (!buffer || buffer.length === 0) {
-    throw new Error('Empty image buffer');
+    throw createHttpError('Selected image file is empty. Please pick another photo.', 400);
   }
-  if (buffer.length > 5 * 1024 * 1024) {
-    throw new Error('Image exceeds maximum 5MB limit');
+  if (buffer.length > MAX_IMAGE_BYTES) {
+    throw createHttpError('Image exceeds maximum 10 MB limit. Please upload a smaller photo.', 413);
   }
 
   const detectedMime = detectImageMagicType(buffer);
   if (!detectedMime) {
-    throw new Error('File content does not match a valid JPEG, PNG, or WEBP signature');
+    throw createHttpError(
+      'File content does not match a valid JPEG, PNG, or WEBP image. If using iPhone HEIC, please retake or convert to JPEG.',
+      400
+    );
   }
   const safeExt = ALLOWED_MIME_TYPES[detectedMime];
 
   if (isCloudinaryConfigured()) {
-    const result = await new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
-        {
-          folder: `partbook/${folder}`,
-          resource_type: 'image'
-        },
-        (err, res) => (err ? reject(err) : resolve(res))
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const result = await uploadBufferToCloudinaryOnce(buffer, folder);
+        return {
+          url: result.secure_url,
+          publicId: result.public_id,
+          source
+        };
+      } catch (err) {
+        lastErr = err;
+        console.error(
+          `[Partbook Media] Cloudinary upload attempt ${attempt} failed:`,
+          err?.http_code,
+          err?.code,
+          err?.message
+        );
+        if (attempt < 2 && isRetryableUploadError(err)) {
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        break;
+      }
+    }
+
+    const httpCode = Number(lastErr?.http_code || 0);
+    if (httpCode === 400 || httpCode === 415) {
+      throw createHttpError(
+        'Uploaded photo could not be processed by image storage. Please try a different JPEG/PNG photo.',
+        400
       );
-      stream.end(buffer);
-    });
-    return {
-      url: result.secure_url,
-      publicId: result.public_id,
-      source
-    };
+    }
+    if (httpCode === 413) {
+      throw createHttpError('Image is too large for image storage. Please upload a smaller photo.', 413);
+    }
+    throw createHttpError(
+      'Photo upload service is temporarily unavailable. Please wait a moment and try again.',
+      502
+    );
   }
 
   if (
@@ -166,7 +237,7 @@ export async function uploadBase64CameraImage(dataUrl, folder = 'parts') {
     String(dataUrl || '').trim()
   );
   if (!match) {
-    throw new Error('Invalid base64 camera image format');
+    throw createHttpError('Invalid camera image format. Please retake the photo.', 400);
   }
   const [, mimetype, base64Data] = match;
   const buffer = Buffer.from(base64Data, 'base64');
