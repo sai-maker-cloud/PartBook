@@ -55,12 +55,21 @@ export default function CameraCaptureModal({ open, onClose, onCapture }) {
     if (!video || !canvas) return;
     const rawW = video.videoWidth || 1280;
     const rawH = video.videoHeight || 720;
-    const scale = Math.min(1, 1280 / Math.max(rawW, rawH, 1));
+    const scale = Math.min(1, 1600 / Math.max(rawW, rawH, 1));
     canvas.width = Math.max(1, Math.round(rawW * scale));
     canvas.height = Math.max(1, Math.round(rawH * scale));
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+    const maxBytes = 2 * 1024 * 1024;
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    for (const q of [0.8, 0.72]) {
+      const approxBytes = Math.ceil(((dataUrl.split(',')[1] || '').length * 3) / 4);
+      if (approxBytes <= maxBytes) break;
+      dataUrl = canvas.toDataURL('image/jpeg', q);
+    }
     setSnapshot(dataUrl);
   };
 

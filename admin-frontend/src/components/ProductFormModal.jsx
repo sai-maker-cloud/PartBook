@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Camera, Plus, Trash2, Upload, X } from 'lucide-react';
 import { adminApi } from '../api/adminClient';
-import { prepareProductImage } from '../utils/imageCompress';
+import { formatFileSize, prepareProductImage } from '../utils/imageCompress';
 import CameraCaptureModal from './CameraCaptureModal';
 
 const CATEGORIES = [
@@ -42,6 +42,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [optimizingCount, setOptimizingCount] = useState(0);
+  const [optimizationNote, setOptimizationNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -57,6 +58,7 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
     if (!open) return;
     setError('');
     setOptimizingCount(0);
+    setOptimizationNote('');
     setUploadFiles([]);
     setCameraImages([]);
     if (initialProduct) {
@@ -120,13 +122,18 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
     }
 
     setOptimizingCount((c) => c + slice.length);
+    setOptimizationNote('');
     const prepared = [];
     const failures = [];
+    const summaries = [];
 
     for (const file of slice) {
       try {
         const optimized = await prepareProductImage(file);
         prepared.push(optimized);
+        if (optimized !== file) {
+          summaries.push(`${formatFileSize(file.size)} → ${formatFileSize(optimized.size)}`);
+        }
       } catch (err) {
         failures.push(err.message || `Failed to process "${file.name}".`);
       } finally {
@@ -136,6 +143,11 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
 
     if (prepared.length > 0) {
       setUploadFiles((prev) => [...prev, ...prepared].slice(0, 6));
+    }
+    if (summaries.length > 0) {
+      setOptimizationNote(
+        `Auto-compressed ${summaries.length} photo${summaries.length > 1 ? 's' : ''} cleanly under 2 MB (${summaries.join(', ')}).`
+      );
     }
     if (failures.length > 0) {
       setError(failures[0]);
@@ -287,7 +299,12 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
 
             {optimizingCount > 0 && (
               <p className="text-[11px] font-medium text-[#525252]">
-                Optimizing {optimizingCount} photo{optimizingCount > 1 ? 's' : ''} for fast upload...
+                Compressing {optimizingCount} photo{optimizingCount > 1 ? 's' : ''} clearly under 2 MB...
+              </p>
+            )}
+            {optimizingCount === 0 && optimizationNote && (
+              <p className="text-[11px] font-medium text-emerald-700">
+                {optimizationNote}
               </p>
             )}
 
@@ -324,6 +341,11 @@ export default function ProductFormModal({ open, initialProduct, onClose, onSave
                 {uploadPreviews.map((previewUrl, idx) => (
                   <div key={`up-${idx}`} className="relative border border-[#E5E5E5] bg-white aspect-square">
                     <img src={previewUrl} alt="" className="w-full h-full object-cover" />
+                    {uploadFiles[idx] && (
+                      <span className="absolute bottom-0 left-0 right-0 bg-black/75 text-white text-[9px] text-center py-0.5 font-mono">
+                        {formatFileSize(uploadFiles[idx].size)}
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => setUploadFiles((prev) => prev.filter((_, i) => i !== idx))}
